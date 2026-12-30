@@ -1057,14 +1057,13 @@ body.state-gameover .topline {
     opacity: 1;
     pointer-events: auto;
   }
-
   #fullscreenBtn {
-    position: fixed;
+    position: absolute;
     top: max(12px, env(safe-area-inset-top));
-    right: max(58px, calc(env(safe-area-inset-right) + 46px));
+    right: max(12px, env(safe-area-inset-right));
     z-index: 1000;
-    width: 36px;
-    height: 36px;
+    width: 38px;
+    height: 38px;
     display: grid;
     place-items: center;
     padding: 0;
@@ -1072,23 +1071,37 @@ body.state-gameover .topline {
     border-radius: 50%;
     background: linear-gradient(145deg, #49321fdd, #21160fef);
     color: #e8c17a;
-    box-shadow: 0 3px 12px #0005, inset 0 1px #ffffff20;
+    box-shadow: inset 0 1px 0 #ffffff20, 0 3px 12px #0008;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
 
-  #fullscreenBtn svg {
-    width: 17px;
-    height: 17px;
+  #fullscreenBtn svg,
+  #pauseFullscreenIcon {
+    width: 19px;
+    height: 19px;
     fill: none;
     stroke: currentColor;
-    stroke-width: 1.7;
+    stroke-width: 1.8;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
 
-  #fullscreenBtn:active {
-    transform: scale(0.94);
+  #pauseFullscreenRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  #pauseFullscreenRow .pause-setting-label {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+
+  #toggleFullscreen {
+    flex: 0 0 auto;
   }
 </style>
 </head>
@@ -1102,54 +1115,45 @@ body.state-gameover .topline {
   <div class="loading-percent" id="loadingPercent">1%</div>
 </div>
 
+<style>
+  #loadingOverlay {
+    transition: opacity 0.35s ease;
+  }
+
+  #loadingOverlay.is-hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+</style>
+
 <script>
-  (() => {
-    const overlay = document.getElementById('loadingOverlay');
-    const bar = document.getElementById('loadingProgress');
-    const counter = document.getElementById('loadingPercent');
+(() => {
+  const overlay = document.getElementById('loadingOverlay');
+  const bar = document.getElementById('loadingProgress');
+  const counter = document.getElementById('loadingPercent');
+  if (!overlay || !bar || !counter) return;
 
-    if (!overlay || !bar || !counter) return;
+  let dismissed = false;
 
-    let progress = 1;
-    let dismissed = false;
-    const startTime = performance.now();
-    const duration = 1200;
+  window.lattuBootYield = () => new Promise(resolve => {
+    requestAnimationFrame(() => resolve());
+  });
 
-    function updateProgress(now) {
-      if (dismissed) return;
+  window.hideLattuLoader = function () {
+    if (dismissed) return;
+    dismissed = true;
 
-      const t = Math.min(1, (now - startTime) / duration);
-      const eased = 1 - Math.pow(1 - t, 2.4);
-      progress = Math.min(92, Math.round(1 + eased * 91));
-
-      bar.style.width = progress + '%';
-      counter.textContent = progress + '%';
-
-      if (progress < 92) {
-        requestAnimationFrame(updateProgress);
-      }
-    }
-
-    requestAnimationFrame(updateProgress);
-
-    window.hideLattuLoader = function () {
-      if (dismissed) return;
-      dismissed = true;
-
-      progress = 100;
-      bar.style.width = '100%';
-      counter.textContent = '100%';
-
-      overlay.classList.add('is-hidden');
-      window.setTimeout(() => {
-        if (overlay.parentNode) overlay.remove();
-      }, 300);
-    };
+    bar.style.width = '100%';
+    counter.textContent = '100%';
+    overlay.classList.add('is-hidden');
 
     window.setTimeout(() => {
-      window.hideLattuLoader();
-    }, 3500);
-  })();
+      overlay.style.display = 'none';
+    }, 350);
+  };
+
+  window.setTimeout(window.hideLattuLoader, 3500);
+})();
 </script>
 
 <div id="ui">
@@ -1288,6 +1292,11 @@ body.state-gameover .topline {
   </div>
 
 <div id="startScreen">
+  <button id="fullscreenBtn" type="button" aria-label="Toggle fullscreen" title="Fullscreen">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/>
+    </svg>
+  </button>
   <button id="startMute" class="screen-icon-btn" type="button" aria-label="Toggle sound">
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M4 10v4h4l5 4V6l-5 4H4z"></path>
@@ -1428,6 +1437,16 @@ body.state-gameover .topline {
         HAPTICS
       </span>
       <button id="toggleHaptics" class="switch on" type="button" role="switch" aria-checked="true" aria-label="Toggle haptics"></button>
+    </div>
+
+    <div class="pause-setting-row" id="pauseFullscreenRow">
+      <span class="pause-setting-label">
+        <svg id="pauseFullscreenIcon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/>
+        </svg>
+        FULLSCREEN
+      </span>
+      <button id="toggleFullscreen" class="switch" type="button" role="switch" aria-checked="false" aria-label="Toggle fullscreen"></button>
     </div>
 
     <div id="pauseButtons">
@@ -4321,7 +4340,11 @@ class Game {
 
     const d = this.dom;
 
-    if (d.play) d.play.addEventListener('click', () => this.startMatch());
+    if (d.play) {
+      d.play.addEventListener('click', () => {
+        this.openModal('lattusModal');
+      });
+    }
     if (d.lattusBtn) d.lattusBtn.addEventListener('click', () => this.openModal('lattusModal'));
     if (d.closeLattus) d.closeLattus.addEventListener('click', () => this.closeModal('lattusModal'));
     if (d.howToBtn) d.howToBtn.addEventListener('click', () => this.openModal('howToModal'));
@@ -4339,17 +4362,56 @@ class Game {
       });
     }
 
-    d.difficultyOptions.forEach(button => {
+    const difficultyButtons = d.difficultyOptions;
+    const closeDifficulty = document.getElementById('closeLattus');
+
+    let activeDifficulty = 'classic';
+
+    difficultyButtons.forEach(button => {
+      if (button.classList.contains('active')) {
+        activeDifficulty = button.dataset.diff || 'classic';
+      }
+    });
+
+    function syncDifficultySelection() {
+      difficultyButtons.forEach(button => {
+        const active = button.dataset.diff === activeDifficulty;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    }
+
+    syncDifficultySelection();
+
+    if (closeDifficulty && !closeDifficulty.dataset.bound) {
+      closeDifficulty.dataset.bound = '1';
+      closeDifficulty.addEventListener('click', () => {
+        this.closeModal('lattusModal');
+      });
+    }
+
+    difficultyButtons.forEach(button => {
+      if (button.dataset.bound) return;
+      button.dataset.bound = '1';
+
       button.addEventListener('click', () => {
         const difficulty = button.dataset.diff;
+        if (!difficulty) return;
+
+        activeDifficulty = difficulty;
+
         if (this.ai && typeof this.ai.setDifficulty === 'function') {
           this.ai.setDifficulty(difficulty);
         }
-        d.difficultyOptions.forEach(option => {
-          option.classList.toggle('active', option === button);
-          option.setAttribute('aria-pressed', option === button ? 'true' : 'false');
-        });
+
+        syncDifficultySelection();
         this.closeModal('lattusModal');
+
+        if (this.sfx && typeof this.sfx.rematch === 'function') {
+          this.sfx.rematch();
+        }
+
+        this.startMatch();
       });
     });
 
@@ -4361,9 +4423,7 @@ class Game {
     if (d.startMute) d.startMute.addEventListener('click', toggleMute);
     if (d.mute) d.mute.addEventListener('click', toggleMute);
 
-    if (d.startSettings) {
-      d.startSettings.addEventListener('click', () => this.openModal('lattusModal'));
-    }
+    if (d.startSettings) { d.startSettings.remove(); }
 
     
 
@@ -5811,36 +5871,58 @@ bindSoundHooks() {
 new Game();
 </script>
 
-<button id="fullscreenBtn" type="button" aria-label="Toggle fullscreen" title="Fullscreen">
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/>
-  </svg>
-</button>
 <script>
-  async function toggleGameFullscreen() {
-    const root = document.documentElement;
-    const doc = document;
+async function toggleGameFullscreen() {
+  const root = document.documentElement;
+  const doc = document;
 
-    try {
-      const active = !!(doc.fullscreenElement || doc.webkitFullscreenElement);
+  try {
+    const active = !!(doc.fullscreenElement || doc.webkitFullscreenElement);
+    if (active) {
+      if (doc.exitFullscreen) await doc.exitFullscreen();
+      else if (doc.webkitExitFullscreen) await doc.webkitExitFullscreen();
+    } else {
+      if (root.requestFullscreen) await root.requestFullscreen();
+      else if (root.webkitRequestFullscreen) await root.webkitRequestFullscreen();
+    }
+  } catch (_) {}
+}
 
-      if (active) {
-        if (doc.exitFullscreen) await doc.exitFullscreen();
-        else if (doc.webkitExitFullscreen) await doc.webkitExitFullscreen();
-      } else {
-        if (root.requestFullscreen) await root.requestFullscreen();
-        else if (root.webkitRequestFullscreen) await root.webkitRequestFullscreen();
-      }
-    } catch (_) {}
+(() => {
+  const startButton = document.getElementById('fullscreenBtn');
+  const pauseButton = document.getElementById('toggleFullscreen');
+
+  function syncFullscreen() {
+    const active = !!(
+      document.fullscreenElement ||
+      document.webkitFullscreenElement
+    );
+
+    if (pauseButton) {
+      pauseButton.classList.toggle('on', active);
+      pauseButton.setAttribute('aria-checked', active ? 'true' : 'false');
+    }
+
+    if (startButton) {
+      startButton.setAttribute('aria-pressed', active ? 'true' : 'false');
+      startButton.title = active ? 'Exit fullscreen' : 'Enter fullscreen';
+    }
   }
 
-  (() => {
-    const button = document.getElementById('fullscreenBtn');
-    if (button && !button.dataset.bound) {
-      button.dataset.bound = '1';
-      button.addEventListener('click', toggleGameFullscreen);
-    }
-  })();
+  if (startButton && !startButton.dataset.bound) {
+    startButton.dataset.bound = '1';
+    startButton.addEventListener('click', toggleGameFullscreen);
+  }
+
+  if (pauseButton && !pauseButton.dataset.bound) {
+    pauseButton.dataset.bound = '1';
+    pauseButton.addEventListener('click', toggleGameFullscreen);
+  }
+
+  document.addEventListener('fullscreenchange', syncFullscreen);
+  document.addEventListener('webkitfullscreenchange', syncFullscreen);
+  syncFullscreen();
+})();
 </script>
 </body>
 </html>
