@@ -1588,7 +1588,7 @@ const rand=mulberry32(0xB4A17A),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),lerp=(a
 function noise2(x,y){const h=(n)=>{let z=Math.sin(n*127.1+311.7)*43758.5453;return z-Math.floor(z)},ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);return lerp(lerp(h(ix+iy*57),h(ix+1+iy*57),u),lerp(h(ix+(iy+1)*57),h(ix+1+(iy+1)*57),u),v)}
 function fbm(x,y){let s=0,a=.55,f=1;for(let i=0;i<5;i++){s+=noise2(x*f,y*f)*a;f*=2.03;a*=.5}return s}
 function makeClayMaps() {
-  const size = 512;
+  const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
 
