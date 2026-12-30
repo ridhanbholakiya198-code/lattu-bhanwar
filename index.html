@@ -1729,18 +1729,7 @@ class Arena{
   this.scene=scene;this.radius=4.6;this.clay=makeClayMaps();this.build();
  }
  heightAt(r){
-  const profile = this.profile;
-  if (!profile || profile.length < 2) return 0;
-  if (r <= profile[0][0]) return profile[0][1];
-  for (let i = 1; i < profile.length; i++) {
-    const [r1, y1] = profile[i - 1];
-    const [r2, y2] = profile[i];
-    if (r <= r2) {
-      const t = (r - r1) / (r2 - r1);
-      return y1 + (y2 - y1) * t;
-    }
-  }
-  return profile[profile.length - 1][1];
+  return .08+.28*Math.pow(r/4.6,2)-.11*Math.exp(-Math.pow(r/.95,2));
  }
  build(){
   const ground=new THREE.Mesh(
@@ -1761,6 +1750,26 @@ class Arena{
    [4.72,.55],[4.78,.46],[4.88,.39],[5.05,.37],[5.3,.37]
   ];
 
+  const pts=profile.map(([r,y])=>new THREE.Vector2(r,y));
+  const geo=new THREE.LatheGeometry(pts,256);
+
+  // Subtle irregularity along the raised rim crest.
+  const positions=geo.attributes.position;
+  for(let i=0;i<positions.count;i++){
+   const x=positions.getX(i),y=positions.getY(i),z=positions.getZ(i);
+   const r=Math.hypot(x,z);
+   if(r>4.34&&r<4.76){
+    const angle=Math.atan2(z,x);
+    const crest=clamp(1-Math.abs(r-4.59)/.25,0,1);
+    const noise=(Math.sin(angle*47)+Math.sin(angle*91+1.7)*.45+
+     Math.sin(angle*137+2.4)*.2)*.0035*crest;
+    const radial=r+noise;
+    positions.setXYZ(i,x/r*radial,y+noise*.65,z/r*radial);
+   }
+  }
+  positions.needsUpdate=true;
+  geo.computeVertexNormals();
+
   const clayMat=new THREE.MeshStandardMaterial({
    map:this.clay.color,
    normalMap:this.clay.normal,
@@ -1770,31 +1779,11 @@ class Arena{
    metalness:0
   });
 
-  this.profile = profile;
-
-  const innerProfile = profile.filter(([r]) => r <= 4.38).slice().reverse();
-  const outerProfile = profile.filter(([r]) => r >= 4.38).slice().reverse();
-
-  const innerGeo = new THREE.LatheGeometry(
-    innerProfile.map(([r, y]) => new THREE.Vector2(r, y)),
-    256
-  );
-  this.floor = new THREE.Mesh(innerGeo, clayMat);
-  this.floor.name = 'pitFloor';
-  this.floor.receiveShadow = true;
-  this.scene.add(this.floor);
-
-  const outerGeo = new THREE.LatheGeometry(
-    outerProfile.map(([r, y]) => new THREE.Vector2(r, y)),
-    256
-  );
-  this.outerFloor = new THREE.Mesh(
-    outerGeo,
-    new THREE.MeshStandardMaterial({ color: 0x9e4f2e, metalness: 0, roughness: 1 })
-  );
-  this.outerFloor.name = 'outerFloor';
-  this.outerFloor.receiveShadow = true;
-  this.scene.add(this.outerFloor);
+  const bowl=new THREE.Mesh(geo,clayMat);
+  bowl.receiveShadow=true;
+  bowl.castShadow=true;
+  this.scene.add(bowl);
+  this.floor=bowl;
 
 
   // Slightly textured, hand-painted matte white chalk ring.
@@ -1852,12 +1841,7 @@ class Arena{
   rimPos.needsUpdate=true;
   rimGeo.computeVertexNormals();
 
-  const rimMat = new THREE.MeshStandardMaterial({
-    color: 0x9e4f2e,
-    metalness: 0,
-    roughness: 1
-  });
-  const rim=new THREE.Mesh(rimGeo,rimMat);
+  const rim=new THREE.Mesh(rimGeo,clayMat);
   rim.rotation.x=Math.PI/2;
   rim.position.y=.53;
   rim.castShadow=true;
@@ -2759,29 +2743,36 @@ Arena.prototype.applyAtlasTextures = function (textures) {
   }
 };
 
-Top.prototype.applyAtlasTextures = function(textures) {
-  const isPlayer = this.kind === 'player';
-  const atlas = isPlayer ? textures.qWood : textures.qIron;
-  const mat = this.body.material;
+Top.prototype.applyAtlasTextures = function (textures) {
+  if (!textures) return;
 
-  if (!mat || !atlas) return;
+  const isEnemy = this.kind !== 'player';
+  const atlas = isEnemy ? textures.qIron : textures.qWood;
+  if (!atlas) return;
 
-  mat.map = atlas.color;
-  mat.bumpMap = atlas.bump || null;
+  const materials = this.bodyMaterials || [];
 
-  if (isPlayer) {
-    mat.color.set('#fff6ea');
-    mat.metalness = 0.03;
-    mat.roughness = 0.28;
-    mat.bumpScale = 0.025;
-  } else {
-    mat.color.set('#5a636e');
-    mat.metalness = 0.72;
-    mat.roughness = 0.46;
-    mat.bumpScale = 0.022;
+  for (let i = 0; i < materials.length; i++) {
+    const mat = materials[i];
+    if (!mat || !mat.isMeshStandardMaterial) continue;
+
+    mat.map = atlas.color;
+    mat.bumpMap = atlas.bump || null;
+
+    if (isEnemy) {
+      mat.color.set('#5a636e');
+      mat.metalness = 0.72;
+      mat.roughness = 0.46;
+      mat.bumpScale = 0.022;
+    } else {
+      mat.color.set('#fff6ea');
+      mat.metalness = 0.03;
+      mat.roughness = 0.28;
+      mat.bumpScale = 0.025;
+    }
+
+    mat.needsUpdate = true;
   }
-
-  mat.needsUpdate = true;
 };
 
 Top.prototype.updateContactAO = function(arena) {
@@ -2819,7 +2810,7 @@ function applyPitFloorTexture(arena, url = './pit_floor.webp') {
 
   const geometry = arena.floor.geometry;
   const material = arena.floor.material;
-  const radius = 4.38;
+  const radius = 4.65;
 
   const loader = new THREE.TextureLoader();
 
@@ -4111,6 +4102,62 @@ const speakerSVG = muted => `
     : '<path class="sound-wave" d="M16 9a5 5 0 0 1 0 6"/><path class="sound-wave" d="M18.5 6.5a9 9 0 0 1 0 11"/>'}
 </svg>`;
 
+// BLOCK 1
+function initAutoQuality(game) {
+  const ua = navigator.userAgent || '';
+  const tablet = /iPad|Tablet|PlayBook|Silk/i.test(ua) ||
+    (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+  const phone = !tablet && (/Android|iPhone|iPod|Mobile/i.test(ua));
+  const min = phone ? 1.0 : 1.25;
+  const max = phone ? 1.75 : 2.0;
+  const renderer = game.renderer;
+
+  let ratio = Math.min(max, Math.max(min, window.devicePixelRatio || 1));
+  let avgFPS = 60;
+  let elapsed = 0;
+  let sampleTime = 0;
+  let sampleFrames = 0;
+  let adjustTime = 0;
+
+  renderer.setPixelRatio(ratio);
+
+  return {
+    update(dt) {
+      if (!Number.isFinite(dt) || dt <= 0) return;
+
+      elapsed += dt;
+      sampleTime += dt;
+      sampleFrames++;
+
+      if (sampleTime >= 0.5) {
+        const fps = sampleFrames / sampleTime;
+        avgFPS = avgFPS * 0.65 + fps * 0.35;
+        sampleTime = 0;
+        sampleFrames = 0;
+      }
+
+      adjustTime += dt;
+      if (adjustTime < 1.2) return;
+      adjustTime %= 1.2;
+
+      let next = ratio;
+      if (avgFPS < 48) next = Math.max(min, ratio - 0.1);
+      else if (avgFPS >= 57) next = Math.min(max, ratio + 0.05);
+
+      if (Math.abs(next - ratio) > 0.001) {
+        ratio = next;
+        renderer.setPixelRatio(ratio);
+        renderer.setSize(window.innerWidth, window.innerHeight, false);
+      }
+    },
+
+    applyResize() {
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(window.innerWidth, window.innerHeight, false);
+    }
+  };
+}
+
 class Game {
   constructor() {
     this.scene = new THREE.Scene();
@@ -4121,7 +4168,7 @@ class Game {
     this.cameraTarget = new THREE.Vector3(0, -0.2, 0.3);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.autoQuality = initAutoQuality(this);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -4161,8 +4208,8 @@ class Game {
     this.player = new Top(this.scene, 'player', -1.15, 0);
     this.enemy = new Top(this.scene, 'enemy', 1.15, 0);
     this._tops.push(this.player, this.enemy);
-    initLattuAtlas(this.arena, this.player, this.enemy);
-    applyPitFloorTexture(this.arena, './pit_floor.webp');
+    // removed external texture: initLattuAtlas(this.arena, this.player, this.enemy);
+    // removed external texture: applyPitFloorTexture(this.arena, './pit_floor.webp');
 
     this.physics = new Physics(
       this.arena,
@@ -4872,7 +4919,7 @@ class Game {
 
     this.camera.position.copy(this.baseCamPos);
     this.camera.lookAt(this.cameraTarget);
-    this.renderer.setSize(width, height, false);
+    if (this.autoQuality) this.autoQuality.applyResize(); else this.renderer.setSize(width, height, false);
   }
 
   loop(now) {
@@ -5042,6 +5089,7 @@ class Game {
     const frame = Math.min((now - this.last) / 1000, 0.05);
     this.last = now;
     this.elapsed += frame;
+    if (this.autoQuality) this.autoQuality.update(frame);
 
     if (this.state === 'menu') {
       for (const top of this._tops) {
