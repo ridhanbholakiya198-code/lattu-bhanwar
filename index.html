@@ -1778,31 +1778,67 @@ function makeClayMaps() {
   return { color, normal, rough };
 }
 
-function makeGroundTexture(){
- const c=document.createElement('canvas');c.width=c.height=1024;
- const x=c.getContext('2d'),im=x.createImageData(1024,1024);
- for(let y=0;y<1024;y++)for(let a=0;a<1024;a++){
-  const u=a/1024,v=y/1024;
-  const base=fbm(u*24,v*24),fine=fbm(u*130+7,v*130+3);
-  const grain=noise2(u*300,v*300);
-  const k=(base-.5)*28+(fine-.5)*15+grain*8;
-  const i=(y*1024+a)*4;
-  im.data[i]=clamp(151+k,0,255);
-  im.data[i+1]=clamp(105+k*.8,0,255);
-  im.data[i+2]=clamp(73+k*.62,0,255);
-  im.data[i+3]=255;
- }
- x.putImageData(im,0,0);
- for(let i=0;i<2300;i++){
-  const px=rand()*1024,py=rand()*1024,r=.35+rand()*1.8;
-  x.fillStyle=`rgba(${rand()>.5?'75,53,39':'218,174,126'},${.12+rand()*.2})`;
-  x.beginPath();x.ellipse(px,py,r,r*(.45+rand()*.7),rand()*Math.PI,0,Math.PI*2);x.fill();
- }
- const t=new THREE.CanvasTexture(c);
- t.colorSpace=THREE.SRGBColorSpace;
- t.wrapS=t.wrapT=THREE.RepeatWrapping;
- t.repeat.set(9,9);t.anisotropy=8;
- return t;
+// BLOCK 1 (Ultra-Fast Procedural Ground Texture — Zero 14s Mobile Freeze)
+
+function makeGroundTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const image = ctx.createImageData(size, size);
+  const data = image.data;
+
+  const baseR = 151;
+  const baseG = 105;
+  const baseB = 66;
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const i = (y * size + x) * 4;
+
+      const n1 = noise2(u * 18, v * 18);
+      const n2 = noise2(u * 55, v * 55);
+      const grain = rand() * 0.10 - 0.05;
+      const variation = (n1 - 0.5) * 24 + (n2 - 0.5) * 9 + grain * 255;
+
+      const sunlit = 1 - 0.08 * Math.abs(v - 0.35);
+      data[i] = clamp((baseR + variation) * sunlit, 0, 255);
+      data[i + 1] = clamp((baseG + variation * 0.82) * sunlit, 0, 255);
+      data[i + 2] = clamp((baseB + variation * 0.58) * sunlit, 0, 255);
+      data[i + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(image, 0, 0);
+
+  for (let i = 0; i < 260; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 0.45 + rand() * 1.8;
+    const shade = rand();
+
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * (0.8 + rand() * 0.7), r * 0.65, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fillStyle = shade > 0.5
+      ? 'rgba(67,43,27,0.22)'
+      : 'rgba(235,190,133,0.20)';
+    ctx.fill();
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(9, 9);
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+
+  return texture;
 }
 
 class Arena{
