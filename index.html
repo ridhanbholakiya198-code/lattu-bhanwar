@@ -983,9 +983,93 @@ body.state-gameover .topline {
   display: block;
   padding: 1px;
 }
+
+  #loadingOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 13px;
+    background: radial-gradient(ellipse at center, #49301f 0%, #24170f 58%, #100b08 100%);
+    opacity: 1;
+    pointer-events: auto;
+    transition: opacity 0.28s ease;
+  }
+
+  #loadingOverlay.is-hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  #loadingOverlay .loading-title {
+    color: #e8c17a;
+    font: 700 clamp(25px, 6vw, 38px)/1.1 Georgia, serif;
+    letter-spacing: 3px;
+    text-align: center;
+    text-shadow: 0 2px 18px #d49a4933;
+  }
+
+  #loadingOverlay .loading-caption {
+    color: #c5a77b;
+    font: 10px/1.4 Arial, sans-serif;
+    letter-spacing: 3px;
+  }
+
+  #loadingOverlay .loading-track {
+    width: min(190px, 52vw);
+    height: 2px;
+    margin-top: 12px;
+    overflow: hidden;
+    background: #8b674333;
+  }
+
+  #loadingOverlay .loading-progress {
+    width: 38%;
+    height: 100%;
+    background: #e4b968;
+    box-shadow: 0 0 9px #e4b96899;
+    animation: lattuLoadingProgress 1.5s ease-in-out infinite;
+  }
+
+  @keyframes lattuLoadingProgress {
+    from { transform: translateX(-110%); }
+    to { transform: translateX(290%); }
+  }
+
+  .topline, .scoreRow, #joystick, #dash, #hint, #pauseBtn {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  body.state-playing .topline,
+  body.state-playing .scoreRow,
+  body.state-playing #joystick,
+  body.state-playing #dash,
+  body.state-playing #hint,
+  body.state-playing #pauseBtn {
+    opacity: 1;
+    pointer-events: auto;
+  }
 </style>
 </head>
 <body>
+<div id="loadingOverlay">
+  <div class="loading-title">LATTU: BHANWAR</div>
+  <div class="loading-caption">PREPARING COURTYARD...</div>
+  <div class="loading-track"><div class="loading-progress"></div></div>
+</div>
+<script>
+  window.hideLattuLoader = function () {
+    const overlay = document.getElementById('loadingOverlay');
+    if (!overlay || overlay.classList.contains('is-hidden')) return;
+    overlay.classList.add('is-hidden');
+    window.setTimeout(() => overlay.remove(), 300);
+  };
+</script>
+
 <div id="ui">
   <button id="mute" class="sidebtn glass" aria-label="Toggle sound">◖))</button>
   <div class="topline glass">
@@ -1619,20 +1703,6 @@ class Arena{
   this.scene.add(bowl);
   this.floor=bowl;
 
-  for(let r=.55;r<3.8;r+=.31){
-   const points=[];
-   for(let i=0;i<=256;i++){
-    const a=i/256*Math.PI*2;
-    points.push(new THREE.Vector3(
-     Math.cos(a)*r,this.heightAt(r)+.006,Math.sin(a)*r
-    ));
-   }
-   const line=new THREE.Mesh(
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),256,.006,4,true),
-    new THREE.MeshStandardMaterial({color:0x86583f,roughness:.98,metalness:0})
-   );
-   this.scene.add(line);
-  }
 
   // Slightly textured, hand-painted matte white chalk ring.
   const chalkMat=new THREE.MeshBasicMaterial({
@@ -2609,165 +2679,82 @@ function initLattuAtlas(arena, player, enemy) {
   });
 }
 
-Arena.prototype.applyAtlasTextures = function(textures) {
-  if (!textures || !textures.qPit || !textures.qGround) return;
+Arena.prototype.applyAtlasTextures = function (textures) {
+  if (!textures) return;
 
-  const pit = textures.qPit;
-  const ground = textures.qGround;
-
-  if (this.floor && this.floor.material) {
-    const material = this.floor.material;
-    material.map = pit.color;
-    material.bumpMap = pit.bump;
-    material.bumpScale = 0.038;
-    material.roughnessMap = pit.rough;
-    material.roughness = 0.92;
-    material.metalness = 0;
-    material.needsUpdate = true;
+  const ground = this.ground && this.ground.material;
+  if (ground) {
+    if (textures.qGround) {
+      ground.map = textures.qGround.color;
+      ground.map.repeat.set(28, 28);
+    }
+    if (textures.qGround && textures.qGround.bump) {
+      ground.bumpMap = textures.qGround.bump;
+      ground.bumpMap.repeat.set(28, 28);
+      ground.bumpScale = 0.035;
+    }
+    if (textures.qGround && textures.qGround.rough) {
+      ground.roughnessMap = textures.qGround.rough;
+      ground.roughnessMap.repeat.set(28, 28);
+    }
+    ground.needsUpdate = true;
   }
 
-  if (this.ground && this.ground.material) {
-    const material = this.ground.material;
-    ground.color.wrapS = THREE.RepeatWrapping;
-    ground.color.wrapT = THREE.RepeatWrapping;
-    ground.bump.wrapS = THREE.RepeatWrapping;
-    ground.bump.wrapT = THREE.RepeatWrapping;
-    ground.rough.wrapS = THREE.RepeatWrapping;
-    ground.rough.wrapT = THREE.RepeatWrapping;
-
-    ground.color.repeat.set(3, 3);
-    ground.bump.repeat.set(3, 3);
-    ground.rough.repeat.set(3, 3);
-
-    material.map = ground.color;
-    material.bumpMap = ground.bump;
-    material.bumpScale = 0.035;
-    material.roughnessMap = ground.rough;
-    material.roughness = 0.96;
-    material.needsUpdate = true;
+  const pit = this.floor && this.floor.material;
+  if (pit) {
+    if (textures.qPit) {
+      pit.map = textures.qPit.color;
+      pit.bumpMap = textures.qPit.bump;
+      pit.roughnessMap = textures.qPit.rough;
+    }
+    pit.color.set('#d8b89a');
+    pit.roughness = 0.94;
+    pit.bumpScale = 0.03;
+    pit.needsUpdate = true;
   }
 
   if (this.rim && this.rim.material) {
-    const material = this.rim.material;
-    material.map = ground.color;
-    material.bumpMap = ground.bump;
-    material.bumpScale = 0.045;
-    material.roughnessMap = ground.rough;
-    material.color.set('#a86a42');
-    material.roughness = 0.94;
-    material.metalness = 0;
-    material.needsUpdate = true;
+    this.rim.material.map = null;
+    this.rim.material.bumpMap = null;
+    this.rim.material.roughnessMap = null;
+    this.rim.material.needsUpdate = true;
   }
 
   if (this.chalk && this.chalk.material) {
-    this.chalk.material.transparent = true;
-    this.chalk.material.depthWrite = false;
+    this.chalk.material.map = null;
+    this.chalk.material.bumpMap = null;
+    this.chalk.material.roughnessMap = null;
     this.chalk.material.needsUpdate = true;
   }
 };
 
-// BLOCK 2 (apply iron & Channapatna wood atlas textures + tight contact AO shadows in class Top)
+Top.prototype.applyAtlasTextures = function (textures) {
+  if (!textures || !this.body || !this.body.material) return;
 
-Top.prototype.applyAtlasTextures = function(textures) {
-  if (!textures) return;
+  const isEnemy = this.kind !== 'player';
+  const atlas = isEnemy ? textures.qIron : textures.qWood;
+  if (!atlas) return;
 
-  const player = this.kind === 'player';
-  const atlas = player ? textures.qWood : textures.qIron;
-  if (!atlas || !this.body) return;
+  const mat = this.body.material;
+  mat.map = atlas.color;
+  mat.bumpMap = atlas.bump;
+  mat.roughnessMap = isEnemy ? atlas.rough : null;
+  mat.bumpScale = isEnemy ? 0.048 : 0.025;
 
-  const material = this.body.material;
-  const materials = Array.isArray(material) ? material : [material];
-
-  this.bodyMaterials = this.bodyMaterials || [];
-
-  for (let i = 0; i < materials.length; i++) {
-    const mat = materials[i];
-    if (!mat) continue;
-
-    mat.map = atlas.color;
-    mat.bumpMap = atlas.bump;
-    mat.bumpScale = player ? 0.022 : 0.04;
-    mat.roughnessMap = player ? null : atlas.rough;
-
-    if (player) {
-      atlas.color.wrapS = THREE.RepeatWrapping;
-      atlas.color.wrapT = THREE.ClampToEdgeWrapping;
-      atlas.bump.wrapS = THREE.RepeatWrapping;
-      atlas.bump.wrapT = THREE.ClampToEdgeWrapping;
-
-      mat.color.set('#ffffff');
-      mat.roughness = 0.36;
-      mat.metalness = 0.04;
-
-      if (mat.isMeshPhysicalMaterial) {
-        mat.clearcoat = 0.48;
-        mat.clearcoatRoughness = 0.26;
-      }
-    } else {
-      atlas.color.wrapS = THREE.RepeatWrapping;
-      atlas.color.wrapT = THREE.RepeatWrapping;
-      atlas.bump.wrapS = THREE.RepeatWrapping;
-      atlas.bump.wrapT = THREE.RepeatWrapping;
-      atlas.rough.wrapS = THREE.RepeatWrapping;
-      atlas.rough.wrapT = THREE.RepeatWrapping;
-
-      mat.color.set('#414851');
-      mat.metalness = 0.85;
-      mat.roughness = 0.50;
-      mat.envMapIntensity = 1.15;
-    }
-
-    mat.needsUpdate = true;
-
-    if (!this.bodyMaterials.includes(mat)) {
-      this.bodyMaterials.push(mat);
-    }
+  if (isEnemy) {
+    mat.color.set('#b8c2cc');
+    mat.metalness = 0.78;
+    mat.roughness = 0.40;
+    mat.envMapIntensity = 1.55;
+  } else {
+    atlas.color.wrapS = THREE.RepeatWrapping;
+    atlas.color.wrapT = THREE.ClampToEdgeWrapping;
+    mat.color.set('#ffffff');
+    mat.roughness = 0.30;
+    mat.metalness = 0.04;
   }
 
-  if (!this.contactAO) {
-    const size = 128;
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = size;
-
-    const ctx = canvas.getContext('2d');
-    const gradient = ctx.createRadialGradient(
-      size / 2, size / 2, 0,
-      size / 2, size / 2, size / 2
-    );
-
-    gradient.addColorStop(0, 'rgba(42,24,13,0.58)');
-    gradient.addColorStop(0.32, 'rgba(42,24,13,0.38)');
-    gradient.addColorStop(0.68, 'rgba(42,24,13,0.10)');
-    gradient.addColorStop(1, 'rgba(42,24,13,0)');
-
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, size, size);
-
-    const aoTexture = new THREE.CanvasTexture(canvas);
-    aoTexture.colorSpace = THREE.SRGBColorSpace;
-    aoTexture.anisotropy = 4;
-
-    const aoMaterial = new THREE.MeshBasicMaterial({
-      map: aoTexture,
-      color: '#2a180d',
-      transparent: true,
-      opacity: 1,
-      depthWrite: false,
-      toneMapped: false,
-      side: THREE.DoubleSide,
-      polygonOffset: true,
-      polygonOffsetFactor: -2
-    });
-
-    this.contactAO = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.04, 1.04),
-      aoMaterial
-    );
-
-    this.contactAO.rotation.x = -Math.PI / 2;
-    this.contactAO.renderOrder = 2;
-    this.scene.add(this.contactAO);
-  }
+  mat.needsUpdate = true;
 };
 
 Top.prototype.updateContactAO = function(arena) {
@@ -4845,6 +4832,7 @@ class Game {
     }
 
     this.renderer.render(this.scene, this.camera);
+    if (!this._loaderHidden) { this._loaderHidden = true; window.hideLattuLoader?.(); }
     requestAnimationFrame(this.loop);
   }
 
@@ -5298,6 +5286,7 @@ class Game {
 
 
 setHudVisible(visible) {
+  document.body.classList.toggle('state-playing', !!visible);
   document.querySelectorAll(
     '.topline, .scoreRow, #mute, #joystick, #dash, #hint, #pauseBtn'
   ).forEach(el => {
