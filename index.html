@@ -1729,7 +1729,18 @@ class Arena{
   this.scene=scene;this.radius=4.6;this.clay=makeClayMaps();this.build();
  }
  heightAt(r){
-  return .08+.28*Math.pow(r/4.6,2)-.11*Math.exp(-Math.pow(r/.95,2));
+  const profile = this.profile;
+  if (!profile || profile.length < 2) return 0;
+  if (r <= profile[0][0]) return profile[0][1];
+  for (let i = 1; i < profile.length; i++) {
+    const [r1, y1] = profile[i - 1];
+    const [r2, y2] = profile[i];
+    if (r <= r2) {
+      const t = (r - r1) / (r2 - r1);
+      return y1 + (y2 - y1) * t;
+    }
+  }
+  return profile[profile.length - 1][1];
  }
  build(){
   const ground=new THREE.Mesh(
@@ -1750,26 +1761,6 @@ class Arena{
    [4.72,.55],[4.78,.46],[4.88,.39],[5.05,.37],[5.3,.37]
   ];
 
-  const pts=profile.map(([r,y])=>new THREE.Vector2(r,y));
-  const geo=new THREE.LatheGeometry(pts,256);
-
-  // Subtle irregularity along the raised rim crest.
-  const positions=geo.attributes.position;
-  for(let i=0;i<positions.count;i++){
-   const x=positions.getX(i),y=positions.getY(i),z=positions.getZ(i);
-   const r=Math.hypot(x,z);
-   if(r>4.34&&r<4.76){
-    const angle=Math.atan2(z,x);
-    const crest=clamp(1-Math.abs(r-4.59)/.25,0,1);
-    const noise=(Math.sin(angle*47)+Math.sin(angle*91+1.7)*.45+
-     Math.sin(angle*137+2.4)*.2)*.0035*crest;
-    const radial=r+noise;
-    positions.setXYZ(i,x/r*radial,y+noise*.65,z/r*radial);
-   }
-  }
-  positions.needsUpdate=true;
-  geo.computeVertexNormals();
-
   const clayMat=new THREE.MeshStandardMaterial({
    map:this.clay.color,
    normalMap:this.clay.normal,
@@ -1779,11 +1770,31 @@ class Arena{
    metalness:0
   });
 
-  const bowl=new THREE.Mesh(geo,clayMat);
-  bowl.receiveShadow=true;
-  bowl.castShadow=true;
-  this.scene.add(bowl);
-  this.floor=bowl;
+  this.profile = profile;
+
+  const innerProfile = profile.filter(([r]) => r <= 4.38).slice().reverse();
+  const outerProfile = profile.filter(([r]) => r >= 4.38).slice().reverse();
+
+  const innerGeo = new THREE.LatheGeometry(
+    innerProfile.map(([r, y]) => new THREE.Vector2(r, y)),
+    256
+  );
+  this.floor = new THREE.Mesh(innerGeo, clayMat);
+  this.floor.name = 'pitFloor';
+  this.floor.receiveShadow = true;
+  this.scene.add(this.floor);
+
+  const outerGeo = new THREE.LatheGeometry(
+    outerProfile.map(([r, y]) => new THREE.Vector2(r, y)),
+    256
+  );
+  this.outerFloor = new THREE.Mesh(
+    outerGeo,
+    new THREE.MeshStandardMaterial({ color: 0x9e4f2e, metalness: 0, roughness: 1 })
+  );
+  this.outerFloor.name = 'outerFloor';
+  this.outerFloor.receiveShadow = true;
+  this.scene.add(this.outerFloor);
 
 
   // Slightly textured, hand-painted matte white chalk ring.
@@ -1841,7 +1852,12 @@ class Arena{
   rimPos.needsUpdate=true;
   rimGeo.computeVertexNormals();
 
-  const rim=new THREE.Mesh(rimGeo,clayMat);
+  const rimMat = new THREE.MeshStandardMaterial({
+    color: 0x9e4f2e,
+    metalness: 0,
+    roughness: 1
+  });
+  const rim=new THREE.Mesh(rimGeo,rimMat);
   rim.rotation.x=Math.PI/2;
   rim.position.y=.53;
   rim.castShadow=true;
@@ -2743,36 +2759,29 @@ Arena.prototype.applyAtlasTextures = function (textures) {
   }
 };
 
-Top.prototype.applyAtlasTextures = function (textures) {
-  if (!textures) return;
+Top.prototype.applyAtlasTextures = function(textures) {
+  const isPlayer = this.kind === 'player';
+  const atlas = isPlayer ? textures.qWood : textures.qIron;
+  const mat = this.body.material;
 
-  const isEnemy = this.kind !== 'player';
-  const atlas = isEnemy ? textures.qIron : textures.qWood;
-  if (!atlas) return;
+  if (!mat || !atlas) return;
 
-  const materials = this.bodyMaterials || [];
+  mat.map = atlas.color;
+  mat.bumpMap = atlas.bump || null;
 
-  for (let i = 0; i < materials.length; i++) {
-    const mat = materials[i];
-    if (!mat || !mat.isMeshStandardMaterial) continue;
-
-    mat.map = atlas.color;
-    mat.bumpMap = atlas.bump || null;
-
-    if (isEnemy) {
-      mat.color.set('#5a636e');
-      mat.metalness = 0.72;
-      mat.roughness = 0.46;
-      mat.bumpScale = 0.022;
-    } else {
-      mat.color.set('#fff6ea');
-      mat.metalness = 0.03;
-      mat.roughness = 0.28;
-      mat.bumpScale = 0.025;
-    }
-
-    mat.needsUpdate = true;
+  if (isPlayer) {
+    mat.color.set('#fff6ea');
+    mat.metalness = 0.03;
+    mat.roughness = 0.28;
+    mat.bumpScale = 0.025;
+  } else {
+    mat.color.set('#5a636e');
+    mat.metalness = 0.72;
+    mat.roughness = 0.46;
+    mat.bumpScale = 0.022;
   }
+
+  mat.needsUpdate = true;
 };
 
 Top.prototype.updateContactAO = function(arena) {
@@ -2810,7 +2819,7 @@ function applyPitFloorTexture(arena, url = './pit_floor.webp') {
 
   const geometry = arena.floor.geometry;
   const material = arena.floor.material;
-  const radius = 4.65;
+  const radius = 4.38;
 
   const loader = new THREE.TextureLoader();
 
