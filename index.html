@@ -1019,24 +1019,28 @@ body.state-gameover .topline {
   }
 
   #loadingOverlay .loading-track {
-    width: min(190px, 52vw);
-    height: 2px;
-    margin-top: 12px;
+    width: min(210px, 56vw);
+    height: 3px;
+    margin-top: 8px;
     overflow: hidden;
-    background: #8b674333;
+    border-radius: 99px;
+    background: #8b674344;
   }
 
   #loadingOverlay .loading-progress {
-    width: 38%;
+    width: 1%;
     height: 100%;
-    background: #e4b968;
+    border-radius: 99px;
+    background: linear-gradient(90deg, #b87b2d, #f3d28f);
     box-shadow: 0 0 9px #e4b96899;
-    animation: lattuLoadingProgress 1.5s ease-in-out infinite;
+    transition: width 0.14s ease-out;
   }
 
-  @keyframes lattuLoadingProgress {
-    from { transform: translateX(-110%); }
-    to { transform: translateX(290%); }
+  #loadingOverlay .loading-percent {
+    color: #e8c17a;
+    font: 700 13px/1 Georgia, serif;
+    letter-spacing: 2px;
+    margin-top: 2px;
   }
 
   .topline, .scoreRow, #joystick, #dash, #hint, #pauseBtn {
@@ -1059,15 +1063,38 @@ body.state-gameover .topline {
 <div id="loadingOverlay">
   <div class="loading-title">LATTU: BHANWAR</div>
   <div class="loading-caption">PREPARING COURTYARD...</div>
-  <div class="loading-track"><div class="loading-progress"></div></div>
+  <div class="loading-track"><div class="loading-progress" id="loadingBar"></div></div>
+  <div class="loading-percent" id="loadingPercent">1%</div>
 </div>
 <script>
-  window.hideLattuLoader = function () {
-    const overlay = document.getElementById('loadingOverlay');
-    if (!overlay || overlay.classList.contains('is-hidden')) return;
-    overlay.classList.add('is-hidden');
-    window.setTimeout(() => overlay.remove(), 300);
-  };
+  (function () {
+    let pct = 1;
+    let done = false;
+    const bar = document.getElementById('loadingBar');
+    const txt = document.getElementById('loadingPercent');
+    const setPct = (v) => {
+      pct = Math.max(pct, Math.min(100, Math.round(v)));
+      if (bar) bar.style.width = pct + '%';
+      if (txt) txt.textContent = pct + '%';
+    };
+    const tick = window.setInterval(() => {
+      if (done) return window.clearInterval(tick);
+      if (pct < 92) setPct(pct + Math.max(2, (94 - pct) * 0.18));
+    }, 60);
+    window.hideLattuLoader = function () {
+      if (done) return;
+      done = true;
+      window.clearInterval(tick);
+      setPct(100);
+      const overlay = document.getElementById('loadingOverlay');
+      if (!overlay) return;
+      window.setTimeout(() => {
+        overlay.classList.add('is-hidden');
+        window.setTimeout(() => overlay.remove(), 280);
+      }, 140);
+    };
+    window.setTimeout(() => window.hideLattuLoader(), 3500);
+  })();
 </script>
 
 <div id="ui">
@@ -4832,7 +4859,6 @@ class Game {
     }
 
     this.renderer.render(this.scene, this.camera);
-    if (!this._loaderHidden) { this._loaderHidden = true; window.hideLattuLoader?.(); }
     requestAnimationFrame(this.loop);
   }
 
@@ -5004,6 +5030,7 @@ class Game {
       this.state === 'playing'
     );
     this.renderer.render(this.scene, this.camera);
+    if (!this._loaderHidden) { this._loaderHidden = true; window.hideLattuLoader?.(); }
     requestAnimationFrame(t => this.loop(t));
   }
 
