@@ -1127,31 +1127,93 @@ body.state-gameover .topline {
 </style>
 
 <script>
+// BLOCK 1 (Smooth Loading Progress Counter 1% -> 100% — Never Jump Straight From 1% to 100%)
+
 (() => {
   const overlay = document.getElementById('loadingOverlay');
   const bar = document.getElementById('loadingProgress');
   const counter = document.getElementById('loadingPercent');
   if (!overlay || !bar || !counter) return;
 
-  let dismissed = false;
+  let displayPct = 1;
+  let targetPct = 1;
+  let lastTime = 0;
+  let elapsed = 0;
+  let finishStart = 0;
+  let finishFrom = 1;
+  let finishing = false;
+  let finished = false;
+  let hidden = false;
 
-  window.lattuBootYield = () => new Promise(resolve => {
-    requestAnimationFrame(() => resolve());
-  });
+  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 
-  window.hideLattuLoader = function () {
-    if (dismissed) return;
-    dismissed = true;
+  function render(pct) {
+    const value = Math.round(clamp(pct, 1, 100));
+    bar.style.width = value + '%';
+    counter.textContent = value + '%';
+  }
 
-    bar.style.width = '100%';
-    counter.textContent = '100%';
-    overlay.classList.add('is-hidden');
-
-    window.setTimeout(() => {
-      overlay.style.display = 'none';
-    }, 350);
+  window.setLattuBootProgress = function (pct) {
+    if (finished || hidden || !Number.isFinite(pct)) return;
+    targetPct = Math.max(targetPct, clamp(pct, 1, 100));
+    if (targetPct >= 100) beginFinish();
   };
 
+  function beginFinish() {
+    if (finishing || finished) return;
+    finishing = true;
+    targetPct = 100;
+    finishStart = lastTime || performance.now();
+    finishFrom = displayPct;
+  }
+
+  window.hideLattuLoader = function () {
+    if (finished || hidden) return;
+    beginFinish();
+  };
+
+  window.lattuBootYield = function () {
+    return new Promise(resolve => requestAnimationFrame(resolve));
+  };
+
+  function update(now) {
+    if (finished || hidden) return;
+
+    const dt = lastTime ? Math.min((now - lastTime) / 1000, 0.1) : 0;
+    lastTime = now;
+    elapsed += dt;
+
+    if (finishing) {
+      const t = clamp((now - finishStart) / 350, 0, 1);
+      const eased = t * t * (3 - 2 * t);
+      displayPct = finishFrom + (100 - finishFrom) * eased;
+      render(displayPct);
+
+      if (t >= 1) {
+        displayPct = 100;
+        render(100);
+        finished = true;
+        overlay.classList.add('is-hidden');
+
+        window.setTimeout(() => {
+          hidden = true;
+          overlay.style.display = 'none';
+        }, 300);
+        return;
+      }
+    } else {
+      const creepCap = Math.min(88, 1 + elapsed * 18);
+      const desired = Math.max(targetPct, creepCap);
+      const blend = 1 - Math.exp(-dt * 2.8);
+      displayPct += (desired - displayPct) * blend;
+      render(displayPct);
+    }
+
+    requestAnimationFrame(update);
+  }
+
+  render(1);
+  requestAnimationFrame(update);
   window.setTimeout(window.hideLattuLoader, 3500);
 })();
 </script>
@@ -4188,6 +4250,7 @@ class Game {
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     this.autoQuality = initAutoQuality(this);
+    window.setLattuBootProgress?.(15);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -4215,6 +4278,7 @@ class Game {
     this.scene.environmentIntensity = 0.55;
 
     this.arena = new Arena(this.scene);
+    window.setLattuBootProgress?.(40);
     this.effects = new Effects(this.scene);
     this.sfx = new SoundFX();
     this.ai = new AI();
@@ -4227,6 +4291,7 @@ class Game {
     this.player = new Top(this.scene, 'player', -1.15, 0);
     this.enemy = new Top(this.scene, 'enemy', 1.15, 0);
     this._tops.push(this.player, this.enemy);
+    window.setLattuBootProgress?.(65);
     // removed external texture: initLattuAtlas(this.arena, this.player, this.enemy);
     // removed external texture: applyPitFloorTexture(this.arena, './pit_floor.webp');
 
