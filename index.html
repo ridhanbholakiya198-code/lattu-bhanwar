@@ -1057,6 +1057,39 @@ body.state-gameover .topline {
     opacity: 1;
     pointer-events: auto;
   }
+
+  #fullscreenBtn {
+    position: fixed;
+    top: max(12px, env(safe-area-inset-top));
+    right: max(58px, calc(env(safe-area-inset-right) + 46px));
+    z-index: 1000;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid #c99b54aa;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #49321fdd, #21160fef);
+    color: #e8c17a;
+    box-shadow: 0 3px 12px #0005, inset 0 1px #ffffff20;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #fullscreenBtn svg {
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  #fullscreenBtn:active {
+    transform: scale(0.94);
+  }
 </style>
 </head>
 <body>
@@ -2665,7 +2698,7 @@ function initLattuAtlas(arena, player, enemy) {
   });
 }
 
-// BLOCK 2 (Fix Ground Z-Clipping + Brighter Non-Black Hammered Steel & Crisp Pit/Rim Atlas)
+/* BLOCK 1 (Fix Bowl pit_floor.webp Priority + Real Dark Forged Iron + Distinct Rim/Courtyard) */
 
 Arena.prototype.applyAtlasTextures = function (textures) {
   if (!textures) return;
@@ -2677,33 +2710,36 @@ Arena.prototype.applyAtlasTextures = function (textures) {
     if (ground) {
       if (textures.qGround) {
         ground.map = textures.qGround.color;
+        ground.bumpMap = textures.qGround.bump || null;
         ground.map.repeat.set(28, 28);
-
-        ground.bumpMap = textures.qGround.bump;
         if (ground.bumpMap) ground.bumpMap.repeat.set(28, 28);
       }
 
-      ground.color.set('#ffffff');
+      ground.color.set('#c8b094');
       ground.roughness = 0.98;
       ground.needsUpdate = true;
     }
   }
 
-  if (this.floor && this.floor.material) {
+  if (this.floor && this.floor.material && !this._hasDedicatedPitFloor) {
     const pit = this.floor.material;
 
     if (textures.qPit) {
       pit.map = textures.qPit.color;
+      pit.bumpMap = textures.qPit.bump || null;
       pit.map.repeat.set(1, 1);
-
-      pit.bumpMap = textures.qPit.bump;
       if (pit.bumpMap) pit.bumpMap.repeat.set(1, 1);
     }
 
     pit.color.set('#ffffff');
     pit.roughness = 0.96;
-    pit.bumpScale = 0.04;
+    pit.metalness = 0;
     pit.needsUpdate = true;
+  }
+
+  if (this.rim && this.rim.material) {
+    this.rim.material.color.set('#9e4f2e');
+    this.rim.material.needsUpdate = true;
   }
 };
 
@@ -2721,17 +2757,18 @@ Top.prototype.applyAtlasTextures = function (textures) {
     if (!mat || !mat.isMeshStandardMaterial) continue;
 
     mat.map = atlas.color;
-    mat.bumpMap = atlas.bump;
-    mat.bumpScale = isEnemy ? 0.055 : 0.025;
+    mat.bumpMap = atlas.bump || null;
 
     if (isEnemy) {
-      mat.color.set('#d2dae2');
-      mat.metalness = 0.42;
-      mat.roughness = 0.48;
+      mat.color.set('#5a636e');
+      mat.metalness = 0.72;
+      mat.roughness = 0.46;
+      mat.bumpScale = 0.022;
     } else {
-      mat.color.set('#ffffff');
-      mat.metalness = 0.02;
-      mat.roughness = 0.34;
+      mat.color.set('#fff6ea');
+      mat.metalness = 0.03;
+      mat.roughness = 0.28;
+      mat.bumpScale = 0.025;
     }
 
     mat.needsUpdate = true;
@@ -2815,6 +2852,7 @@ function applyPitFloorTexture(arena, url = './pit_floor.webp') {
         tex.magFilter = THREE.LinearFilter;
         tex.needsUpdate = true;
 
+        arena._hasDedicatedPitFloor = true;
         material.map = tex;
         material.color.set('#ffffff');
         material.roughness = 0.96;
@@ -5714,6 +5752,38 @@ bindSoundHooks() {
 }
 
 new Game();
+</script>
+
+<button id="fullscreenBtn" type="button" aria-label="Toggle fullscreen" title="Fullscreen">
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/>
+  </svg>
+</button>
+<script>
+  async function toggleGameFullscreen() {
+    const root = document.documentElement;
+    const doc = document;
+
+    try {
+      const active = !!(doc.fullscreenElement || doc.webkitFullscreenElement);
+
+      if (active) {
+        if (doc.exitFullscreen) await doc.exitFullscreen();
+        else if (doc.webkitExitFullscreen) await doc.webkitExitFullscreen();
+      } else {
+        if (root.requestFullscreen) await root.requestFullscreen();
+        else if (root.webkitRequestFullscreen) await root.webkitRequestFullscreen();
+      }
+    } catch (_) {}
+  }
+
+  (() => {
+    const button = document.getElementById('fullscreenBtn');
+    if (button && !button.dataset.bound) {
+      button.dataset.bound = '1';
+      button.addEventListener('click', toggleGameFullscreen);
+    }
+  })();
 </script>
 </body>
 </html>
