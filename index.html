@@ -993,7 +993,7 @@ body.state-gameover .topline {
     align-items: center;
     justify-content: center;
     gap: 13px;
-    background: radial-gradient(ellipse at center, #49301f 0%, #24170f 58%, #100b08 100%);
+    background: radial-gradient(ellipse at center, #513722 0%, #2b1b11 58%, #100b08 100%);
     opacity: 1;
     pointer-events: auto;
     transition: opacity 0.28s ease;
@@ -1019,28 +1019,28 @@ body.state-gameover .topline {
   }
 
   #loadingOverlay .loading-track {
-    width: min(210px, 56vw);
-    height: 3px;
-    margin-top: 8px;
+    width: min(190px, 52vw);
+    height: 2px;
+    margin-top: 10px;
     overflow: hidden;
-    border-radius: 99px;
-    background: #8b674344;
+    background: #8b674355;
   }
 
   #loadingOverlay .loading-progress {
     width: 1%;
     height: 100%;
-    border-radius: 99px;
-    background: linear-gradient(90deg, #b87b2d, #f3d28f);
+    background: #e4b968;
     box-shadow: 0 0 9px #e4b96899;
-    transition: width 0.14s ease-out;
+    transition: width 0.035s linear;
   }
 
   #loadingOverlay .loading-percent {
+    min-width: 38px;
     color: #e8c17a;
-    font: 700 13px/1 Georgia, serif;
-    letter-spacing: 2px;
-    margin-top: 2px;
+    font: 11px/1 Arial, sans-serif;
+    letter-spacing: 1px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
   }
 
   .topline, .scoreRow, #joystick, #dash, #hint, #pauseBtn {
@@ -1063,37 +1063,59 @@ body.state-gameover .topline {
 <div id="loadingOverlay">
   <div class="loading-title">LATTU: BHANWAR</div>
   <div class="loading-caption">PREPARING COURTYARD...</div>
-  <div class="loading-track"><div class="loading-progress" id="loadingBar"></div></div>
+  <div class="loading-track">
+    <div class="loading-progress" id="loadingProgress"></div>
+  </div>
   <div class="loading-percent" id="loadingPercent">1%</div>
 </div>
+
 <script>
-  (function () {
-    let pct = 1;
-    let done = false;
-    const bar = document.getElementById('loadingBar');
-    const txt = document.getElementById('loadingPercent');
-    const setPct = (v) => {
-      pct = Math.max(pct, Math.min(100, Math.round(v)));
-      if (bar) bar.style.width = pct + '%';
-      if (txt) txt.textContent = pct + '%';
-    };
-    const tick = window.setInterval(() => {
-      if (done) return window.clearInterval(tick);
-      if (pct < 92) setPct(pct + Math.max(2, (94 - pct) * 0.18));
-    }, 60);
+  (() => {
+    const overlay = document.getElementById('loadingOverlay');
+    const bar = document.getElementById('loadingProgress');
+    const counter = document.getElementById('loadingPercent');
+
+    if (!overlay || !bar || !counter) return;
+
+    let progress = 1;
+    let dismissed = false;
+    const startTime = performance.now();
+    const duration = 1200;
+
+    function updateProgress(now) {
+      if (dismissed) return;
+
+      const t = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - t, 2.4);
+      progress = Math.min(92, Math.round(1 + eased * 91));
+
+      bar.style.width = progress + '%';
+      counter.textContent = progress + '%';
+
+      if (progress < 92) {
+        requestAnimationFrame(updateProgress);
+      }
+    }
+
+    requestAnimationFrame(updateProgress);
+
     window.hideLattuLoader = function () {
-      if (done) return;
-      done = true;
-      window.clearInterval(tick);
-      setPct(100);
-      const overlay = document.getElementById('loadingOverlay');
-      if (!overlay) return;
+      if (dismissed) return;
+      dismissed = true;
+
+      progress = 100;
+      bar.style.width = '100%';
+      counter.textContent = '100%';
+
+      overlay.classList.add('is-hidden');
       window.setTimeout(() => {
-        overlay.classList.add('is-hidden');
-        window.setTimeout(() => overlay.remove(), 280);
-      }, 140);
+        if (overlay.parentNode) overlay.remove();
+      }, 300);
     };
-    window.setTimeout(() => window.hideLattuLoader(), 3500);
+
+    window.setTimeout(() => {
+      window.hideLattuLoader();
+    }, 3500);
   })();
 </script>
 
