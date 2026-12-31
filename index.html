@@ -4595,6 +4595,533 @@ function installResponsiveProductionUI(game) {
 
 
 
+
+function installPass68ArcadeFunAndPolish(game) {
+  let destroyed = false;
+  let roundElapsed = 0;
+  let clashStreak = 0;
+  let overdriveTimer = 0;
+  let clashCooldown = 0;
+  let orbRespawn = 6.5;
+  let orbVisible = false;
+  let orbBoostTimers = new Map();
+  let previousVelocities = new Map();
+
+  const player = game.player;
+  const floor = game.arena?.floor;
+
+  if (floor) {
+    floor.castShadow = false;
+
+    const geometry = floor.geometry;
+    const positions = geometry?.attributes?.position;
+    const normals = geometry?.attributes?.normal;
+
+    if (positions && normals) {
+      for (let i = 0; i < positions.count; i++) {
+        const x = positions.getX(i);
+        const z = positions.getZ(i);
+
+        if (Math.hypot(x, z) < 0.08) {
+          normals.setXYZ(i, 0, 1, 0);
+        }
+      }
+
+      normals.needsUpdate = true;
+    }
+  }
+
+  game.scene.background = new THREE.Color(0x101324);
+
+  const isTouch = (navigator.maxTouchPoints || 0) > 0;
+  if (game.renderer && isTouch) {
+    const ratio = Math.min(window.devicePixelRatio || 1, 1.35);
+    game.renderer.setPixelRatio(ratio);
+  }
+
+  const originalReset = game.resetRound;
+  if (
+    typeof originalReset === 'function' &&
+    !game._p68ResetWrapped
+  ) {
+    const wrappedReset = function (...args) {
+      const result = originalReset.apply(this, args);
+
+      roundElapsed = 0;
+      clashStreak = 0;
+      overdriveTimer = 0;
+      clashCooldown = 0;
+      orbRespawn = 6.5;
+      orbVisible = false;
+      orbBoostTimers.clear();
+      previousVelocities.clear();
+
+      if (game.gameMode === 'brawl') {
+        const tops = [
+          game.player,
+          game.enemy,
+          ...(game.brawlSystem?.extraTops || [])
+        ].filter(Boolean);
+
+        const positions = [
+          [0, 2],
+          [0, -2],
+          [-2, 0],
+          [2, 0]
+        ];
+
+        tops.forEach((top, index) => {
+          if (index >= positions.length) return;
+
+          const [x, z] = positions[index];
+
+          top.pos?.set?.(x, z);
+          if (top.group) {
+            top.group.position.x = x;
+            top.group.position.z = z;
+          }
+
+          top.vel?.set?.(0, 0);
+          top.velocity?.set?.(0, 0);
+
+          if (top.vel && !top.vel.set) {
+            top.vel.x = 0;
+            top.vel.y = 0;
+          }
+
+          top.dashCd = 0;
+        });
+      }
+
+      return result;
+    };
+
+    wrappedReset._p68Wrapped = true;
+    game.resetRound = wrappedReset;
+    game._p68ResetWrapped = true;
+  }
+
+  const originalFixed = game.fixedUpdate;
+  if (
+    typeof originalFixed === 'function' &&
+    !game._p68FixedWrapped
+  ) {
+    const wrappedFixed = function (dt, ...args) {
+      const result = originalFixed.call(this, dt, ...args);
+
+      if (destroyed || game.state !== 'playing') return result;
+
+      const delta = Math.max(0, Math.min(dt || 0, 0.05));
+      const p = game.player;
+
+      if (!p || p.ringOut) return result;
+
+      if (game.gameMode === 'brawl') {
+        roundElapsed += delta;
+
+        if (roundElapsed < 1.8 && p.vel) {
+          const speed = p.vel.length?.() ??
+            Math.hypot(p.vel.x || 0, p.vel.y || 0);
+
+          if (speed > 5.5) {
+            if (p.vel.setLength) {
+              p.vel.setLength(5.5);
+            } else {
+              const scale = 5.5 / speed;
+              p.vel.x *= scale;
+              p.vel.y *= scale;
+            }
+          }
+        }
+      }
+
+      const input = game.input || game.controls || {};
+      const joystick = input.joystick || input.move || {};
+      const ix = joystick.x ?? input.moveX ?? 0;
+      const iz = joystick.y ?? input.moveY ?? 0;
+
+      if (p.vel && (ix || iz)) {
+        const accel = (p.acceleration || p.accel || 14) * 0.28 * delta;
+
+        if (accel > 0) {
+          p.vel.x += ix * accel;
+          p.vel.y += iz * accel;
+        }
+      }
+
+      const recovery = delta * 0.55 *
+        (overdriveTimer > 0 ? 2 : 1);
+
+      if (typeof p.dashCd === 'number') {
+        p.dashCd = Math.max(0, p.dashCd - recovery);
+      }
+
+      for (const [top, timer] of orbBoostTimers) {
+        const next = timer - delta;
+
+        if (next <= 0 || !top || top.ringOut) {
+          orbBoostTimers.delete(top);
+          if (top) top.orbBoost = 0;
+        } else {
+          orbBoostTimers.set(top, next);
+          top.orbBoost = next;
+        }
+      }
+
+      if (overdriveTimer > 0) {
+        overdriveTimer = Math.max(0, overdriveTimer - delta);
+      }
+
+      if (clashCooldown > 0) {
+        clashCooldown = Math.max(0, clashCooldown - delta);
+      }
+
+      if (overdriveTimer > 0) {
+        p._p68Overdrive = true;
+      } else {
+        p._p68Overdrive = false;
+      }
+
+      return result;
+    };
+
+    wrappedFixed._p68Wrapped = true;
+    game.fixedUpdate = wrappedFixed;
+    game._p68FixedWrapped = true;
+  }
+
+  const orbGroup = new THREE.Group();
+  const orb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.24, 16, 16),
+    new THREE.MeshStandardMaterial({
+      color: 0xffd35a,
+      emissive: 0xffa900,
+      emissiveIntensity: 1.1,
+      roughness: 0.24,
+      metalness: 0.15
+    })
+  );
+
+  const halo = new THREE.Mesh(
+    new THREE.TorusGeometry(0.36, 0.035, 10, 32),
+    new THREE.MeshBasicMaterial({ color: 0xffd35a })
+  );
+
+  halo.rotation.x = Math.PI / 2;
+  orbGroup.add(orb, halo);
+  orbGroup.visible = false;
+  game.scene?.add(orbGroup);
+
+  const auraRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.62, 0.045, 10, 48),
+    new THREE.MeshBasicMaterial({
+      color: 0xffd35a,
+      transparent: true,
+      opacity: 0.9
+    })
+  );
+
+  auraRing.rotation.x = Math.PI / 2;
+  auraRing.visible = false;
+  game.scene?.add(auraRing);
+
+  let callout = document.getElementById('pass68Callout');
+
+  if (!callout) {
+    callout = document.createElement('div');
+    callout.id = 'pass68Callout';
+    document.body.appendChild(callout);
+  }
+
+  Object.assign(callout.style, {
+    position: 'fixed',
+    top: '17%',
+    left: '50%',
+    transform: 'translateX(-50%) scale(1)',
+    zIndex: '1000',
+    pointerEvents: 'none',
+    color: '#ffd35a',
+    font: '900 21px Arial, sans-serif',
+    textAlign: 'center',
+    whiteSpace: 'nowrap',
+    textShadow: '0 2px 5px #000, 0 0 12px rgba(255,190,40,.65)',
+    opacity: '0',
+    transition: 'opacity 0.18s ease'
+  });
+
+  let calloutTimer = 0;
+
+  const showCallout = (message) => {
+    callout.textContent = message;
+    callout.style.opacity = '1';
+    callout.style.transform = 'translateX(-50%) scale(1.08)';
+
+    if (calloutTimer) clearTimeout(calloutTimer);
+
+    calloutTimer = setTimeout(() => {
+      if (!destroyed) {
+        callout.style.opacity = '0';
+        callout.style.transform = 'translateX(-50%) scale(1)';
+      }
+    }, 900);
+  };
+
+  const getTopPosition = (top) => {
+    if (top?.pos) {
+      return {
+        x: top.pos.x,
+        z: top.pos.y
+      };
+    }
+
+    if (top?.group) {
+      return {
+        x: top.group.position.x,
+        z: top.group.position.z
+      };
+    }
+
+    return null;
+  };
+
+  const getTopSpeed = (top) => {
+    const v = top?.vel;
+    if (!v) return 0;
+    return v.length?.() ?? Math.hypot(v.x || 0, v.y || 0);
+  };
+
+  const randomOrbPosition = () => {
+    const angle = Math.random() * Math.PI * 2;
+    const radius = 1.2 + Math.random() * 1.5;
+
+    orbGroup.position.set(
+      Math.cos(angle) * radius,
+      0.72,
+      Math.sin(angle) * radius
+    );
+
+    orbGroup.visible = true;
+    orbVisible = true;
+  };
+
+  const grantOrb = (top) => {
+    top.rpm = Math.min(3400, (top.rpm || 2500) + 520);
+
+    if (typeof top.spin === 'number') {
+      top.spin = Math.min(3400, top.spin + 520);
+    }
+
+    top.dashCd = 0;
+    top.orbBoost = 3.2;
+    orbBoostTimers.set(top, 3.2);
+
+    orbGroup.visible = false;
+    orbVisible = false;
+    orbRespawn = 6.5;
+
+    showCallout('+18% SPIN · ORB BOOST!');
+  };
+
+  const updateOrb = (dt, elapsed) => {
+    if (game.state !== 'playing') {
+      orbGroup.visible = false;
+      return;
+    }
+
+    if (!orbVisible) {
+      orbRespawn -= dt;
+
+      if (orbRespawn <= 0) {
+        randomOrbPosition();
+      }
+    }
+
+    if (!orbVisible) return;
+
+    orbGroup.position.y = 0.72 + Math.sin(elapsed * 3.2) * 0.12;
+    orbGroup.rotation.y += dt * 1.8;
+    halo.rotation.z += dt * 1.4;
+
+    const tops = [
+      game.player,
+      game.enemy,
+      ...(game.gameMode === 'brawl'
+        ? game.brawlSystem?.extraTops || []
+        : [])
+    ].filter(top => top && !top.ringOut && top.hp > 0);
+
+    for (const top of tops) {
+      const pos = getTopPosition(top);
+      if (!pos) continue;
+
+      if (
+        Math.hypot(
+          pos.x - orbGroup.position.x,
+          pos.z - orbGroup.position.z
+        ) < 0.75
+      ) {
+        grantOrb(top);
+        break;
+      }
+    }
+  };
+
+  let visualElapsed = 0;
+
+  const updateClashes = (dt) => {
+    if (game.state !== 'playing' || !player || player.ringOut) return;
+
+    const speed = getTopSpeed(player);
+    const dashing = !!player.dashActive;
+
+    if (speed < 3.0 && !dashing) return;
+    if (clashCooldown > 0) return;
+
+    const playerPos = getTopPosition(player);
+    if (!playerPos) return;
+
+    const rivals = [
+      game.enemy,
+      ...(game.gameMode === 'brawl'
+        ? game.brawlSystem?.extraTops || []
+        : [])
+    ].filter(top => top && top !== player && !top.ringOut && top.hp > 0);
+
+    let detected = false;
+
+    for (const rival of rivals) {
+      const rivalPos = getTopPosition(rival);
+      if (!rivalPos) continue;
+
+      const distance = Math.hypot(
+        playerPos.x - rivalPos.x,
+        playerPos.z - rivalPos.z
+      );
+
+      if (distance > 1.25) continue;
+
+      const velocity = rival.vel;
+      if (!velocity) continue;
+
+      const key = rival;
+      const previous = previousVelocities.get(key) || 0;
+      const current = getTopSpeed(rival);
+      previousVelocities.set(key, current);
+
+      if (current - previous > 1.8) {
+        detected = true;
+        break;
+      }
+    }
+
+    if (!detected) return;
+
+    clashCooldown = 0.35;
+    clashStreak++;
+
+    game.dynamicCamera?.onImpact?.(1.6);
+
+    if (clashStreak >= 3) {
+      overdriveTimer = 5.0;
+      showCallout('3x BHANWAR OVERDRIVE!');
+    } else if (clashStreak === 2) {
+      showCallout('2x COMBO!');
+    } else {
+      showCallout('CRUSH!');
+    }
+  };
+
+  const sfx = game.sound || game.sfx;
+
+  const silenceDrone = () => {
+    if (!sfx) return;
+    const now = sfx.ctx?.currentTime ?? 0;
+    sfx.spinGain?.gain?.setValueAtTime?.(0.0001, now);
+    sfx.ambienceGain?.gain?.setValueAtTime?.(0.0001, now);
+    if (sfx.spinAirGain?.gain && (sfx.spinAirGain.gain.value ?? 0) > 0.012) {
+      sfx.spinAirGain.gain.setValueAtTime?.(0.012, now);
+    }
+  };
+
+  if (sfx && !sfx._p68AudioWrapped) {
+    for (const methodName of ['updateSpin', 'update', 'setSpin', 'startSpin']) {
+      if (typeof sfx[methodName] === 'function') {
+        const orig = sfx[methodName];
+        sfx[methodName] = function (...args) {
+          const res = orig.apply(this, args);
+          silenceDrone();
+          return res;
+        };
+      }
+    }
+    silenceDrone();
+    sfx._p68AudioWrapped = true;
+  }
+
+  let rafId = 0;
+  let lastTime = performance.now();
+
+  const animate = (now) => {
+    if (destroyed) return;
+
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+    visualElapsed += dt;
+
+    updateOrb(dt, visualElapsed);
+    updateClashes(dt);
+    silenceDrone();
+
+    if (overdriveTimer > 0 && player && !player.ringOut) {
+      auraRing.visible = true;
+
+      const pos = getTopPosition(player);
+      if (pos) {
+        auraRing.position.set(pos.x, 0.12, pos.z);
+        auraRing.rotation.z += dt * 1.8;
+      }
+
+      auraRing.scale.setScalar(1 + Math.sin(visualElapsed * 8) * 0.07);
+    } else {
+      auraRing.visible = false;
+    }
+
+    rafId = requestAnimationFrame(animate);
+  };
+
+  rafId = requestAnimationFrame(animate);
+
+  return {
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+
+      cancelAnimationFrame(rafId);
+      if (calloutTimer) clearTimeout(calloutTimer);
+
+      orbGroup.parent?.remove(orbGroup);
+      auraRing.parent?.remove(auraRing);
+
+      orbGroup.traverse(obj => {
+        obj.geometry?.dispose?.();
+        if (Array.isArray(obj.material)) {
+          obj.material.forEach(mat => mat?.dispose?.());
+        } else {
+          obj.material?.dispose?.();
+        }
+      });
+
+      auraRing.geometry?.dispose?.();
+      auraRing.material?.dispose?.();
+
+      callout?.remove();
+
+      orbBoostTimers.clear();
+      previousVelocities.clear();
+    }
+  };
+}
+
 function installPass67CleanPitAndCameraModes(game) {
   if (Array.isArray(game._contactShadows)) {
     for (const shadow of game._contactShadows) {
@@ -4837,8 +5364,8 @@ function installPass67CleanPitAndCameraModes(game) {
     yaw -= dx * 0.006;
     pitch = THREE.MathUtils.clamp(
       pitch - dy * 0.005,
-      0.12,
-      1.32
+      0.26,
+      1.30
     );
 
     lastX = event.clientX;
@@ -9005,6 +9532,7 @@ class Game {
     this.pass65Textures = installPass65PhotorealTexturesAndAdaptiveFPS(this);
     this.pass66Polish = installPass66VisualRealismPolish(this);
     this.pass67CameraAndCleanPit = installPass67CleanPitAndCameraModes(this);
+    this.pass68ArcadeFun = installPass68ArcadeFunAndPolish(this);
     window.setLattuBootProgress?.(65);
     // removed external texture: initLattuAtlas(this.arena, this.player, this.enemy);
     // removed external texture: applyPitFloorTexture(this.arena, './pit_floor.webp');
