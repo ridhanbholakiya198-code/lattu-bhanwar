@@ -1326,7 +1326,7 @@ body.state-gameover .topline {
   </g>
 </svg></div>
       <div class="scoreMain">
-        <div class="name">LOHA CHACHA</div>
+        <div class="name" id="enemyName">LOHA CHACHA</div>
         <div class="rpm" id="aiRpm">1,680 RPM</div>
         <div class="bar"><div class="fill" id="aiFill"></div></div>
       </div>
@@ -1964,6 +1964,7 @@ class Arena{
   rim.castShadow=true;
   rim.receiveShadow=true;
   this.scene.add(rim);
+this.rim = rim;
 
   const apron=new THREE.Mesh(
    new THREE.RingGeometry(4.68,5.35,192),
@@ -3247,396 +3248,162 @@ class Effects {
 }
 class SoundFX {
   constructor() {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    this.ctx = new AudioCtx({ latencyHint: 'playback' });
-
     this.musicEnabled = true;
     this.sfxEnabled = true;
     this.haptics = true;
-    this.musicStage = 'menu';
-    this.enabled = true;
-
-    this.masterGain = this.ctx.createGain();
-    this.musicGain = this.ctx.createGain();
-    this.sfxGain = this.ctx.createGain();
-    this.dryGain = this.ctx.createGain();
-    this.wetGain = this.ctx.createGain();
-    this.delay = this.ctx.createDelay(0.5);
-    this.delayFilter = this.ctx.createBiquadFilter();
-    this.feedbackGain = this.ctx.createGain();
-    this.compressor = this.ctx.createDynamicsCompressor();
-
-    this.delay.delayTime.value = 0.125;
-    this.delayFilter.type = 'lowpass';
-    this.delayFilter.frequency.value = 2200;
-    this.feedbackGain.gain.value = 0.22;
-    this.wetGain.gain.value = 0.20;
-    this.dryGain.gain.value = 0.90;
-
-    this.compressor.threshold.value = -18;
-    this.compressor.knee.value = 12;
-    this.compressor.ratio.value = 3.5;
-    this.compressor.attack.value = 0.004;
-    this.compressor.release.value = 0.18;
-
-    this.musicGain.gain.value = 1;
-    this.sfxGain.gain.value = 1;
-    this.masterGain.gain.value = 0.85;
-
-    this.musicGain.connect(this.dryGain);
-    this.sfxGain.connect(this.dryGain);
-    this.musicGain.connect(this.delay);
-    this.sfxGain.connect(this.delay);
-
-    this.delay.connect(this.delayFilter);
-    this.delayFilter.connect(this.feedbackGain);
-    this.feedbackGain.connect(this.delay);
-    this.delayFilter.connect(this.wetGain);
-
-    this.dryGain.connect(this.compressor);
-    this.wetGain.connect(this.compressor);
-    this.compressor.connect(this.masterGain);
-    this.masterGain.connect(this.ctx.destination);
-
-    this._noiseBuffer = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
-    const noiseData = this._noiseBuffer.getChannelData(0);
-    for (let i = 0; i < noiseData.length; i++) noiseData[i] = Math.random() * 2 - 1;
-
-    this._bpm = 108;
-    this._stepDur = 60 / this._bpm / 4;
-    this._nextStepTime = this.ctx.currentTime + 0.05;
-    this._step = 0;
-    this._stageStep = 0;
-    this._scheduler = null;
-    this._musicLevel = 0.48;
-    this._stageStarted = this.ctx.currentTime;
-    this._lastStage = 'menu';
-    this._activeVoices = 0;
-    this._maxVoices = 4;
-    this._bassNotes = [73.42, 82.41, 87.31, 98, 103.83, 110, 130.81];
-    this._bassPattern = [0, 0, 3, 0, 4, 0, 5, 3, 0, 2, 4, 0, 6, 3, 4, 0];
-    this._menuPattern = [0, 0, 3, 0, 0, 4, 0, 0, 0, 2, 3, 0, 4, 0, 3, 0];
-    this._countNotes = [146.83, 174.61, 196, 220];
-    this._stabs = [293.66, 349.23, 392, 440, 523.25, 587.33];
-    this._clutchNotes = [587.33, 698.46, 783.99, 880];
-
-    this._startScheduler();
+    this.ctx = null;
+    this.master = null;
+    this.musicGain = null;
+    this.spinGain = null;
+    this.spinOscA = null;
+    this.spinOscB = null;
+    this.spinAir = null;
+    this.spinAirGain = null;
+    this.ambienceOsc = null;
+    this.ambienceGain = null;
+    this.noiseBuffer = null;
+    this.stage = 0;
+    this.pulseTimer = 0;
+    this.rpm = 0;
+    this._unlocked = false;
   }
 
-  get enabled() {
-    return this.sfxEnabled;
+  get enabled() { return this.sfxEnabled; }
+  set enabled(v) { this.setSfxEnabled(v); }
+
+  _gain(value, time = 0.04) {
+    if (!this.ctx || !this.master) return;
+    try {
+      this.master.gain.setTargetAtTime(
+        Math.max(0.0001, Math.min(1, value)),
+        this.ctx.currentTime, time
+      );
+    } catch (_) {}
   }
 
-  set enabled(v) {
-    this.sfxEnabled = !!v;
-    if (this.sfxGain) this._ramp(this.sfxGain.gain, this.sfxEnabled ? 1 : 0, 0.035);
+  _param(param, value, time = 0.04) {
+    if (!param || !this.ctx) return;
+    try {
+      param.setTargetAtTime(value, this.ctx.currentTime, time);
+    } catch (_) {}
   }
 
-  _ramp(param, value, time = 0.04) {
-    const now = this.ctx.currentTime;
-    param.cancelScheduledValues(now);
-    param.setValueAtTime(Math.max(0.0001, param.value), now);
-    param.exponentialRampToValueAtTime(Math.max(0.0001, value), now + time);
+  _noise(duration, frequency, q, gain, pan = 0) {
+    if (!this.ctx || !this.sfxEnabled) return;
+    try {
+      const t = this.ctx.currentTime;
+      const source = this.ctx.createBufferSource();
+      const filter = this.ctx.createBiquadFilter();
+      const amp = this.ctx.createGain();
+      const panner = this.ctx.createStereoPanner();
+      source.buffer = this.noiseBuffer;
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(frequency, t);
+      filter.Q.value = q;
+      panner.pan.value = pan;
+      amp.gain.setValueAtTime(Math.max(0.0001, gain), t);
+      amp.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+      source.connect(filter).connect(amp).connect(panner).connect(this.master);
+      source.start(t);
+      source.stop(t + duration + 0.015);
+    } catch (_) {}
   }
 
-  _startScheduler() {
-    if (this._scheduler || this.musicStage === 'paused') return;
+  _tone(freq, endFreq, duration, gain, type = 'sine', pan = 0) {
+    if (!this.ctx || !this.sfxEnabled) return;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const amp = this.ctx.createGain();
+      const panner = this.ctx.createStereoPanner();
+      osc.type = type;
+      osc.frequency.setValueAtTime(Math.max(1, freq), t);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(1, endFreq), t + duration);
+      amp.gain.setValueAtTime(Math.max(0.0001, gain), t);
+      amp.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+      panner.pan.value = pan;
+      osc.connect(amp).connect(panner).connect(this.master);
+      osc.start(t);
+      osc.stop(t + duration + 0.02);
+    } catch (_) {}
+  }
 
-    this._stepDur = 60 / 108 / 4;
-    this._nextStepTime = this.ctx.currentTime + 0.045;
+  unlock() {
+    try {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC({ latencyHint: 'interactive' });
+        this.master = this.ctx.createGain();
+        this.master.gain.value = 0.75;
+        this.master.connect(this.ctx.destination);
 
-    this._scheduler = setInterval(() => {
-      if (this.musicStage === 'paused' || !this.musicEnabled || this.ctx.state !== 'running') return;
+        const length = Math.max(1, Math.floor(this.ctx.sampleRate * 1.5));
+        this.noiseBuffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+        const data = this.noiseBuffer.getChannelData(0);
+        for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
 
-      const horizon = this.ctx.currentTime + 0.12;
-      while (this._nextStepTime < horizon) {
-        this._scheduleStep(this._nextStepTime, this._step);
-        const currentStep = this._step;
-        this._step = (currentStep + 1) & 127;
-        this._stageStep++;
-        this._nextStepTime += this._stepDur * ((currentStep & 1) ? 1.12 : 0.88);
+        this.spinGain = this.ctx.createGain();
+        this.spinGain.gain.value = 0.0001;
+        this.spinGain.connect(this.master);
+
+        this.spinOscA = this.ctx.createOscillator();
+        this.spinOscA.type = 'sawtooth';
+        this.spinOscA.frequency.value = 75;
+        const spinFilter = this.ctx.createBiquadFilter();
+        spinFilter.type = 'lowpass';
+        spinFilter.frequency.value = 420;
+        this.spinOscA.connect(spinFilter).connect(this.spinGain);
+        this.spinOscA.start();
+
+        this.spinOscB = this.ctx.createOscillator();
+        this.spinOscB.type = 'triangle';
+        this.spinOscB.frequency.value = 110;
+        const spinBFilter = this.ctx.createBiquadFilter();
+        spinBFilter.type = 'lowpass';
+        spinBFilter.frequency.value = 650;
+        this.spinOscB.connect(spinBFilter).connect(this.spinGain);
+        this.spinOscB.start();
+
+        this.spinAirGain = this.ctx.createGain();
+        this.spinAirGain.gain.value = 0.0001;
+        this.spinAir = this.ctx.createBufferSource();
+        this.spinAir.buffer = this.noiseBuffer;
+        this.spinAir.loop = true;
+        const airFilter = this.ctx.createBiquadFilter();
+        airFilter.type = 'bandpass';
+        airFilter.frequency.value = 700;
+        airFilter.Q.value = 0.7;
+        this.spinAir.connect(airFilter).connect(this.spinAirGain).connect(this.master);
+        this.spinAir.start();
+
+        this.ambienceGain = this.ctx.createGain();
+        this.ambienceGain.gain.value = 0.0001;
+        this.ambienceGain.connect(this.master);
+        this.ambienceOsc = this.ctx.createOscillator();
+        this.ambienceOsc.type = 'triangle';
+        this.ambienceOsc.frequency.value = 48;
+        this.ambienceOsc.connect(this.ambienceGain);
+        this.ambienceOsc.start();
       }
-    }, 20);
-  }
-
-  _scheduleStep(time, step) {
-    if (this.musicStage === 'paused' || !this.musicEnabled) return;
-
-    const bar = step >> 4;
-    const beatStep = step & 15;
-    const beat = beatStep >> 2;
-    const clutch = this.musicStage === 'clutch';
-    const menu = this.musicStage === 'menu';
-    const countdown = this.musicStage === 'countdown';
-
-    if (!this._riffBass) {
-      this._riffBass = [
-        73.42, 146.83, 87.31, 98, 110, 73.42, 146.83, 98,
-        73.42, 87.31, 110, 146.83, 98, 87.31, 73.42, 110
-      ];
-      this._riffHook = [
-        0, 293.66, 0, 349.23, 392, 0, 349.23, 0,
-        440, 0, 392, 349.23, 0, 293.66, 349.23, 0,
-        0, 349.23, 392, 0, 440, 392, 0, 349.23,
-        523.25, 0, 440, 392, 349.23, 0, 293.66, 0
-      ];
-      this._riffVelocity = [
-        0.19, 0.11, 0.14, 0.17, 0.20, 0.12, 0.16, 0.11,
-        0.19, 0.13, 0.17, 0.12, 0.18, 0.13, 0.16, 0.11
-      ];
-      this._riffChordRoots = [
-        73.42, 73.42, 98, 77.78,
-        73.42, 65.41, 116.54, 110
-      ];
-      this._riffFillNotes = [196, 233.08, 261.63, 293.66, 349.23, 392];
-      this._riffBassOffsets = [
-        0, 0, 12, 0, 17, 0, 12, 0,
-        0, 12, 17, 0, 12, 0, 19, 0
-      ];
-    }
-
-    if (countdown) {
-      const index = Math.min(3, Math.floor(this._stageStep / 4));
-      const notes = [146.83, 174.61, 196, 220];
-      if ((beatStep & 3) === 0) {
-        this._tone(notes[index], time, 0.28, 0.13, 'sawtooth', this.musicGain, {
-          filter: 1100,
-          endFrequency: notes[index] * 1.08
-        });
-        this._tone(notes[index] * 1.5, time, 0.18, 0.035, 'triangle', this.musicGain, {
-          filter: 1700
-        });
-      }
-      if (beatStep === 15) this._noise(time, 0.045, 0.035, 1800, this.musicGain);
-      return;
-    }
-
-    if (menu) {
-      const menuBass = [73.42, 0, 0, 98, 0, 110, 0, 0, 73.42, 0, 87.31, 0, 98, 0, 110, 0];
-      const menuNote = menuBass[beatStep];
-      if (menuNote) {
-        this._tone(menuNote, time, 0.19, 0.12, 'triangle', this.musicGain, {
-          filter: 620,
-          endFrequency: menuNote * 0.98
-        });
-      }
-      if (beatStep === 4 || beatStep === 12) {
-        this._tone(190, time, 0.12, 0.09, 'sine', this.musicGain, {
-          filter: 850,
-          endFrequency: 118
-        });
-      }
-      if (beatStep === 7 || beatStep === 15) {
-        this._tone(270, time, 0.09, 0.065, 'sine', this.musicGain, {
-          filter: 1100,
-          endFrequency: 165
-        });
-      }
-      return;
-    }
-
-    const root = this._riffChordRoots[bar];
-    const bassOffset = this._riffBassOffsets[beatStep];
-    const bassFrequency = bassOffset === 0 ? root : root * Math.pow(2, bassOffset / 12);
-    const bassAccent = this._riffVelocity[beatStep];
-
-    if (beatStep === 0 || beatStep === 3 || beatStep === 6 || beatStep === 8 || beatStep === 11 || beatStep === 14) {
-      this._tone(bassFrequency, time, 0.16, bassAccent, 'sawtooth', this.musicGain, {
-        filter: 680,
-        endFrequency: bassFrequency * 0.985
-      });
-      this._tone(bassFrequency * 2, time, 0.105, bassAccent * 0.34, 'triangle', this.musicGain, {
-        filter: 1350
-      });
-    }
-
-    if (beatStep === 0 || beatStep === 8) {
-      this._tone(105, time, 0.13, 0.15, 'sine', this.musicGain, {
-        filter: 180,
-        endFrequency: 42
-      });
-    } else if (beatStep === 4 || beatStep === 12) {
-      this._noise(time, 0.045, 0.075, 4200, this.musicGain);
-    }
-
-    if (beatStep === 2 || beatStep === 6 || beatStep === 10 || beatStep === 14) {
-      const bongoFreq = beatStep & 4 ? 245 : 175;
-      this._tone(bongoFreq, time, 0.10, 0.085, 'sine', this.musicGain, {
-        filter: 950,
-        endFrequency: bongoFreq * 0.62
-      });
-    }
-
-    const fill = (bar === 3 || bar === 7) && beatStep >= 8;
-    if (fill) {
-      const fillIndex = (beatStep - 8) >> 1;
-      const fillFrequency = this._riffFillNotes[fillIndex % this._riffFillNotes.length];
-      this._tone(fillFrequency, time, 0.055, 0.075, 'sine', this.musicGain, {
-        filter: 1600,
-        endFrequency: fillFrequency * 0.72
-      });
-      if (beatStep & 1) {
-        this._noise(time, 0.025, 0.035, 5200, this.musicGain);
-      }
-    }
-
-    const hookStep = step & 31;
-    const hookFrequency = this._riffHook[hookStep];
-    if (hookFrequency && (beatStep === 1 || beatStep === 3 || beatStep === 5 || beatStep === 7 || beatStep === 9 || beatStep === 11 || beatStep === 13 || beatStep === 15)) {
-      const octave = clutch && (hookStep === 5 || hookStep === 13 || hookStep === 21 || hookStep === 29) ? 2 : 1;
-      const frequency = hookFrequency * octave;
-      this._tone(frequency, time, 0.105, clutch ? 0.095 : 0.075, 'triangle', this.musicGain, {
-        filter: 1900,
-        endFrequency: frequency * 0.985
-      });
-    }
-
-    if (clutch) {
-      if ((beatStep & 1) === 0) {
-        this._tone(1760, time, 0.035, 0.045, 'square', this.musicGain, {
-          filter: 5600,
-          endFrequency: 1490
-        });
-      }
-      if (beatStep === 7 || beatStep === 15) {
-        this._tone(2489, time, 0.055, 0.055, 'triangle', this.musicGain, {
-          filter: 6200,
-          endFrequency: 2200
-        });
-      }
-    }
-  }
-
-  _voice(type, frequency, time, duration, volume, destination, options = {}) {
-    if (!destination || this._activeVoices >= 32) return;
-    const ctx = this.ctx;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    const filter = ctx.createBiquadFilter();
-    const now = Math.max(ctx.currentTime + 0.001, time);
-    const end = now + Math.max(0.025, duration);
-
-    osc.type = type;
-    osc.frequency.setValueAtTime(Math.max(20, frequency), now);
-    if (options.endFrequency) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, options.endFrequency), end);
-    }
-
-    filter.type = options.filterType || 'lowpass';
-    filter.frequency.setValueAtTime(options.filter || 5200, now);
-    filter.Q.value = options.q || 0.7;
-
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), now + Math.min(0.012, duration * 0.22));
-    gain.gain.exponentialRampToValueAtTime(0.0001, end);
-
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(destination);
-    this._activeVoices++;
-
-    osc.onended = () => {
-      osc.disconnect();
-      filter.disconnect();
-      gain.disconnect();
-      this._activeVoices = Math.max(0, this._activeVoices - 1);
-    };
-
-    osc.start(now);
-    osc.stop(end + 0.015);
-  }
-
-  _tone(frequency, time, duration, volume, type = 'sine', destination = this.sfxGain, options = {}) {
-    this._voice(type, frequency, time, duration, volume, destination, options);
-  }
-
-  _bass(frequency, time, duration, volume) {
-    this._tone(frequency, time, duration, volume, 'sawtooth', this.musicGain, {
-      filter: 720,
-      endFrequency: frequency * 0.985
-    });
-    if (this._activeVoices < this._maxVoices) {
-      this._tone(frequency * 2, time, duration * 0.72, volume * 0.34, 'triangle', this.musicGain, {
-        filter: 1300
-      });
-    }
-  }
-
-  _noise(time, duration, volume, cutoff, destination = this.sfxGain) {
-    if (!destination || this._activeVoices >= 32) return;
-    const ctx = this.ctx;
-    const source = ctx.createBufferSource();
-    const filter = ctx.createBiquadFilter();
-    const gain = ctx.createGain();
-    const now = Math.max(ctx.currentTime + 0.001, time);
-    const end = now + duration;
-
-    source.buffer = this._noiseBuffer;
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(cutoff, now);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), now + 0.004);
-    gain.gain.exponentialRampToValueAtTime(0.0001, end);
-
-    source.connect(filter);
-    filter.connect(gain);
-    gain.connect(destination);
-    this._activeVoices++;
-
-    source.onended = () => {
-      source.disconnect();
-      filter.disconnect();
-      gain.disconnect();
-      this._activeVoices = Math.max(0, this._activeVoices - 1);
-    };
-
-    source.start(now);
-    source.stop(end + 0.015);
-  }
-
-  _kick(time, volume = 0.18) {
-    this._tone(105, time, 0.13, volume, 'sine', this.musicGain, {
-      endFrequency: 42,
-      filter: 180
-    });
-  }
-
-  _rim(time, volume = 0.10) {
-    this._noise(time, 0.045, volume, 4200, this.musicGain);
-    this._tone(820, time, 0.055, volume * 0.32, 'triangle', this.musicGain, {
-      filter: 2400
-    });
-  }
-
-  _bongo(time, frequency, duration, volume) {
-    this._tone(frequency, time, duration, volume, 'sine', this.musicGain, {
-      endFrequency: frequency * 0.62,
-      filter: 900
-    });
-    if (this._activeVoices < this._maxVoices) {
-      this._tone(frequency * 2.1, time, duration * 0.45, volume * 0.20, 'triangle', this.musicGain);
-    }
-  }
-
-  _metal(time, duration, volume) {
-    this._tone(1760, time, duration, volume, 'square', this.musicGain, { filter: 6800 });
-    this._tone(2489, time, duration * 0.8, volume * 0.42, 'sine', this.musicGain, { filter: 7600 });
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      this._unlocked = true;
+      this.setMusicEnabled(this.musicEnabled);
+    } catch (_) {}
   }
 
   setMusicEnabled(v) {
     this.musicEnabled = !!v;
-    this._ramp(this.musicGain.gain, this.musicEnabled && this.musicStage !== 'paused' ? this._musicLevel : 0, 0.06);
-    if (this.musicEnabled) this.unlock();
+    this._param(this.ambienceGain?.gain, this.musicEnabled ? 0.055 : 0.0001, 0.18);
   }
 
   setSfxEnabled(v) {
     this.sfxEnabled = !!v;
-    this._ramp(this.sfxGain.gain, this.sfxEnabled ? 1 : 0, 0.035);
-    if (this.sfxEnabled) this.unlock();
   }
 
   setEnabled(v) {
     this.setSfxEnabled(v);
+    this.setMusicEnabled(v);
   }
 
   setHaptics(v) {
@@ -3644,172 +3411,127 @@ class SoundFX {
   }
 
   setMusicStage(stage) {
-    if (stage !== 'menu' && stage !== 'countdown' && stage !== 'fight' && stage !== 'clutch' && stage !== 'paused') return;
-    if (stage === this.musicStage) return;
-
-    this.musicStage = stage;
-    this._lastStage = stage;
-    this._stageStarted = this.ctx.currentTime;
-    this._stageStep = 0;
-    this._step = 0;
-
-    if (stage === 'paused') {
-      this._ramp(this.musicGain.gain, 0.0001, 0.04);
-      if (this._scheduler) {
-        clearInterval(this._scheduler);
-        this._scheduler = null;
-      }
-      return;
-    }
-
-    this._musicLevel = stage === 'menu' ? 0.48 : stage === 'countdown' ? 0.62 : stage === 'clutch' ? 0.92 : 0.86;
-    this._ramp(this.musicGain.gain, this.musicEnabled ? this._musicLevel : 0.0001, 0.08);
-    this._nextStepTime = this.ctx.currentTime + 0.045;
-
-    if (this.musicEnabled) {
-      this.unlock();
-      this._startScheduler();
-    }
+    this.stage = Number(stage) || 0;
   }
 
   updateSpinAndMusic(avgRpmRatio, isLowHpClutch, isActivePlay) {
-    if (this.musicStage === 'paused') return;
+    if (!this.ctx) return;
+    try {
+      const ratio = Math.max(0, Math.min(1.5, Number(avgRpmRatio) || 0));
+      this.rpm += (ratio - this.rpm) * 0.055;
+      const active = isActivePlay && this.sfxEnabled;
+      const level = active ? Math.min(0.12, 0.008 + this.rpm * 0.065) : 0.0001;
+      this._param(this.spinGain.gain, level, 0.12);
+      this._param(this.spinOscA.frequency, 75 + this.rpm * 75, 0.12);
+      this._param(this.spinOscB.frequency, 110 + this.rpm * 110, 0.12);
+      this._param(this.spinAirGain.gain, active ? this.rpm * 0.025 : 0.0001, 0.16);
+      this._param(this.ambienceGain.gain, this.musicEnabled ? 0.045 : 0.0001, 0.3);
 
-    if (!isActivePlay) {
-      this.setMusicStage('menu');
-      return;
-    }
+      if (isLowHpClutch && active) {
+        this._param(this.ambienceOsc.frequency, 39, 0.2);
+        this._param(this.ambienceGain.gain, 0.075, 0.2);
+      } else {
+        this._param(this.ambienceOsc.frequency, 48, 0.35);
+      }
 
-    this.setMusicStage(isLowHpClutch || avgRpmRatio < 0.30 ? 'clutch' : 'fight');
-  }
-
-  unlock() {
-    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      this.pulseTimer -= 1 / 60;
+      if (this.musicEnabled && isActivePlay && this.pulseTimer <= 0) {
+        this.pulseTimer = 1.15;
+        this._tone(58, 37, 0.22, 0.045, 'sine');
+      }
+    } catch (_) {}
   }
 
   vibrate(ms = 12) {
-    if (!this.haptics || !navigator.vibrate) return;
-    navigator.vibrate(ms);
+    try {
+      if (this.haptics && navigator.vibrate) navigator.vibrate(Math.max(0, ms));
+    } catch (_) {}
   }
 
   clack(intensity = 1, isDash = false) {
-    if (!this.sfxEnabled) return;
-    this.unlock();
-    const now = this.ctx.currentTime;
-    const power = Math.max(0.15, Math.min(1.8, intensity));
-
-    this._tone(145, now, 0.075, 0.19 * power, 'triangle', this.sfxGain, {
-      endFrequency: 72,
-      filter: 850
-    });
-    this._tone(720, now + 0.002, 0.045, 0.10 * power, 'square', this.sfxGain, {
-      endFrequency: 390,
-      filter: 1900
-    });
-    this._tone(1180, now + 0.004, 0.035, 0.045 * power, 'sine', this.sfxGain, {
-      filter: 3200
-    });
-
-    if (isDash) {
-      this._tone(58, now, 0.17, 0.22 * power, 'sine', this.sfxGain, {
-        endFrequency: 34,
-        filter: 160
-      });
-      this._noise(now + 0.006, 0.075, 0.10 * power, 5200, this.sfxGain);
-      this.vibrate(26);
-    } else {
-      this.vibrate(12);
-    }
+    try {
+      if (!this.ctx) return;
+      const v = Math.max(0.1, Math.min(1.5, intensity));
+      this._noise(0.025, 1800, 1.8, 0.18 * v);
+      this._tone(920, 280, 0.075, 0.19 * v, 'triangle');
+      this._tone(2400, 2050, 0.19, 0.045 * v, 'sine', -0.2);
+      this._tone(3550, 2900, 0.16, 0.035 * v, 'sine', 0.2);
+      this._tone(4900, 3900, 0.12, 0.022 * v, 'sine');
+      if (isDash || v > 0.6) this._tone(90, 36, 0.16, 0.2 * v, 'sine');
+      this.vibrate(isDash ? 24 : 12);
+    } catch (_) {}
   }
 
   dash() {
-    if (!this.sfxEnabled) return;
-    this.unlock();
-    const now = this.ctx.currentTime;
-    this._noise(now, 0.11, 0.12, 3800, this.sfxGain);
-    this._tone(185, now, 0.19, 0.16, 'sawtooth', this.sfxGain, {
-      endFrequency: 48,
-      filter: 850
-    });
-    this._tone(520, now + 0.012, 0.075, 0.055, 'triangle', this.sfxGain, {
-      endFrequency: 180
-    });
-    this.vibrate(18);
+    try {
+      this._noise(0.16, 1250, 0.65, 0.13);
+      this._noise(0.07, 3100, 1.1, 0.12);
+      this._tone(1800, 420, 0.085, 0.1, 'sawtooth');
+      this._tone(110, 45, 0.12, 0.08, 'sine');
+      this.vibrate(20);
+    } catch (_) {}
   }
 
   spark(intensity = 0.7) {
-    if (!this.sfxEnabled) return;
-    this.unlock();
-    const now = this.ctx.currentTime;
-    const power = Math.max(0.1, Math.min(1.5, intensity));
-    this._noise(now, 0.055, 0.075 * power, 7200, this.sfxGain);
-    this._tone(2100, now, 0.035, 0.035 * power, 'square', this.sfxGain, {
-      endFrequency: 850,
-      filter: 6200
-    });
+    try {
+      const v = Math.max(0.1, Math.min(1, intensity));
+      this._noise(0.055, 5200, 2.2, 0.075 * v);
+      this._tone(2600, 1700, 0.11, 0.035 * v, 'sine');
+      this._tone(3900, 2500, 0.075, 0.018 * v, 'sine');
+    } catch (_) {}
   }
 
   countdown(isGo = false) {
-    if (!this.sfxEnabled) return;
-    this.unlock();
-    const now = this.ctx.currentTime;
-    if (isGo) {
-      this._tone(660, now, 0.18, 0.15, 'sawtooth', this.sfxGain, { endFrequency: 990 });
-      this._tone(990, now + 0.035, 0.16, 0.10, 'triangle', this.sfxGain);
-      this.vibrate(30);
-    } else {
-      this._tone(440, now, 0.12, 0.11, 'triangle', this.sfxGain, { endFrequency: 390 });
-      this._tone(220, now + 0.01, 0.10, 0.045, 'sine', this.sfxGain);
-      this.vibrate(14);
-    }
+    try {
+      if (isGo) {
+        this._tone(118, 62, 0.42, 0.22, 'sine');
+        this._tone(174, 95, 0.32, 0.12, 'triangle');
+        this._noise(0.07, 950, 0.9, 0.055);
+        this.vibrate(35);
+      } else {
+        this._tone(105, 58, 0.16, 0.12, 'sine');
+        this._tone(190, 120, 0.09, 0.045, 'triangle');
+        this.vibrate(16);
+      }
+    } catch (_) {}
   }
 
   win(isMatchWin = false) {
-    if (!this.sfxEnabled) return;
-    this.unlock();
-    const now = this.ctx.currentTime;
-    const notes = isMatchWin ? [293.66, 369.99, 440, 587.33] : [293.66, 369.99, 440];
-    for (let i = 0; i < notes.length; i++) {
-      this._tone(notes[i], now + i * 0.095, 0.23, 0.12, 'triangle', this.sfxGain);
-    }
-    this.vibrate(isMatchWin ? 55 : 28);
+    try {
+      this._tone(115, 82, 0.3, 0.13, 'sine');
+      this._tone(310, 225, 0.4, 0.075, 'triangle');
+      this._tone(520, 390, 0.32, 0.035, 'sine');
+      if (isMatchWin) this._tone(165, 110, 0.55, 0.08, 'sine');
+    } catch (_) {}
   }
 
   lose(isMatchLose = false) {
-    if (!this.sfxEnabled) return;
-    this.unlock();
-    const now = this.ctx.currentTime;
-    this._tone(196, now, 0.24, 0.14, 'sawtooth', this.sfxGain, { endFrequency: 98 });
-    this._tone(146.83, now + 0.13, 0.28, 0.11, 'triangle', this.sfxGain, { endFrequency: 73.42 });
-    if (isMatchLose) this._tone(55, now + 0.12, 0.35, 0.10, 'sine', this.sfxGain);
-    this.vibrate(isMatchLose ? 65 : 35);
+    try {
+      this._tone(130, 48, 0.45, 0.14, 'sine');
+      this._tone(240, 95, 0.35, 0.055, 'triangle');
+      if (isMatchLose) this._tone(75, 35, 0.5, 0.07, 'sine');
+    } catch (_) {}
   }
 
   click() {
-    if (!this.sfxEnabled) return;
-    this.unlock();
-    this._tone(720, this.ctx.currentTime, 0.035, 0.045, 'triangle', this.sfxGain, {
-      endFrequency: 540
-    });
+    try {
+      this._tone(680, 420, 0.045, 0.045, 'triangle');
+      this._noise(0.018, 1900, 1.2, 0.025);
+    } catch (_) {}
   }
 
   rematch() {
-    if (!this.sfxEnabled) return;
-    this.unlock();
-    const now = this.ctx.currentTime;
-    this._tone(330, now, 0.10, 0.075, 'triangle', this.sfxGain);
-    this._tone(440, now + 0.07, 0.12, 0.09, 'triangle', this.sfxGain);
-    this._tone(587.33, now + 0.14, 0.15, 0.10, 'triangle', this.sfxGain);
-    this.vibrate(18);
+    try {
+      this._tone(95, 65, 0.2, 0.09, 'sine');
+      this._tone(280, 190, 0.22, 0.045, 'triangle');
+    } catch (_) {}
   }
 
   toggle(isOn) {
-    if (!this.sfxEnabled) return;
-    this.unlock();
-    const now = this.ctx.currentTime;
-    this._tone(isOn ? 740 : 390, now, 0.055, 0.055, 'sine', this.sfxGain, {
-      endFrequency: isOn ? 980 : 270
-    });
+    try {
+      this._tone(isOn ? 420 : 310, isOn ? 620 : 180, 0.085, 0.045, 'triangle');
+      this._noise(0.02, 1400, 1, 0.018);
+    } catch (_) {}
   }
 }
 
@@ -4275,6 +3997,4446 @@ function initAutoQuality(game) {
   };
 }
 
+// BLOCK 1 (Dramatic Akhada Stage Lighting + Outer Burnt-Umber Vignette CSS & JS)
+
+const stageVignetteCSS = `
+#stageVignette {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center,
+    transparent 38%,
+    rgba(28,14,7,0.35) 68%,
+    #1c0e07d9 100%);
+}
+`;
+
+function applyStageLighting(game) {
+  game.scene.background = new THREE.Color(0x4d2f1d);
+
+  const rimLight = new THREE.DirectionalLight(0xffa45b, 1.15);
+  rimLight.position.set(8, 3.2, 7);
+  game.scene.add(rimLight);
+
+  game.keyLight.position.set(-9.5, 3.8, -5.2);
+  game.keyLight.color.set(0xffc27c);
+  game.keyLight.intensity = 3.3;
+
+  if (game.arena?.ground?.material?.color) {
+    game.arena.ground.material.color.set('#8c5d3f');
+  }
+
+  game.renderer.toneMappingExposure = 1.08;
+
+  if (!document.getElementById('stageVignette')) {
+    const style = document.createElement('style');
+    style.textContent = stageVignetteCSS;
+    document.head.appendChild(style);
+
+    const overlay = document.createElement('div');
+    overlay.id = 'stageVignette';
+    document.body.appendChild(overlay);
+  }
+
+  return rimLight;
+}
+
+// BLOCK 2 (Matte Forged Gunmetal Loha Chacha + Deep Crimson/Ochre/Indigo Satin Wood Player Top)
+
+function applySeriousTopMaterials(player, enemy) {
+  function apply(top, color, metalness, roughness) {
+    if (!top) return;
+
+    const meshes = [];
+    if (top.traverse) {
+      top.traverse(obj => {
+        if (obj.isMesh) meshes.push(obj);
+      });
+    } else if (top.isMesh) {
+      meshes.push(top);
+    }
+
+    for (let i = 0; i < meshes.length; i++) {
+      const materials = Array.isArray(meshes[i].material)
+        ? meshes[i].material
+        : [meshes[i].material];
+
+      for (let j = 0; j < materials.length; j++) {
+        const mat = materials[j];
+        if (!mat || !mat.isMeshStandardMaterial) continue;
+
+        mat.color.set(color);
+        mat.metalness = metalness;
+        mat.roughness = roughness;
+        mat.needsUpdate = true;
+      }
+    }
+  }
+
+  apply(enemy, '#2C3138', 0.85, 0.52);
+  apply(player, '#e8c9a8', 0.04, 0.34);
+}
+
+// BLOCK 1 (4 Visual Fixes: Pit/Rim Contrast + Satin Gunmetal + Thicker Chalk Ring + Ground Contact Shadows)
+
+function applyVisualPolishPass(game) {
+  const arena = game.arena;
+
+  if (arena.floor.material.color) {
+    arena.floor.material.color.set('#9E5E3B');
+  }
+
+  if (arena.rim?.material?.color) {
+    arena.rim.material.color.set('#5E2F1C');
+  }
+
+  game.enemy.group.traverse(obj => {
+    if (!obj.isMesh) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (let i = 0; i < mats.length; i++) {
+      const mat = mats[i];
+      if (!mat || !mat.isMeshStandardMaterial) continue;
+      mat.color.set('#3D444D');
+      mat.metalness = 0.82;
+      mat.roughness = 0.46;
+    }
+  });
+
+  if (!game._enemyRimLight) {
+    const light = new THREE.DirectionalLight(0x8ec5ff, 0.75);
+    light.position.set(-6, 4, 8);
+    game.scene.add(light);
+    game._enemyRimLight = light;
+  }
+
+  // Duplicate flat arena.chalkRing removed; keeping curved pit chalk ring
+
+  if (!game._contactShadows) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    const gradient = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+    gradient.addColorStop(0, 'rgba(20,10,5,0.48)');
+    gradient.addColorStop(0.45, 'rgba(20,10,5,0.24)');
+    gradient.addColorStop(1, 'rgba(20,10,5,0)');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 64, 64);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+
+    const geometry = new THREE.PlaneGeometry(0.95, 0.95);
+    const material = new THREE.MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+
+    const makeShadow = () => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.y = 0.018;
+      mesh.renderOrder = 2;
+      game.scene.add(mesh);
+      return mesh;
+    };
+
+    game._contactShadows = [makeShadow(), makeShadow()];
+  }
+
+  const shadows = game._contactShadows;
+  const updateShadows = () => {
+    shadows[0].position.x = game.player.pos.x;
+    shadows[0].position.z = game.player.pos.y;
+    shadows[1].position.x = game.enemy.pos.x;
+    shadows[1].position.z = game.enemy.pos.y;
+  };
+
+  updateShadows();
+  return { updateShadows };
+}
+
+// BLOCK 2 (Production-Grade Dynamic Arena Camera: Midpoint Tracking + Dash FOV + Clash Punch + Damped Shake)
+
+function createDynamicCamera(game) {
+  const camera = game.camera;
+  const fallbackBase = game.baseCamPos?.clone?.() || camera.position.clone();
+  const orbitCenter = new THREE.Vector3(0, -0.2, 0.3);
+
+  let orbitTime = 0;
+  let trauma = 0;
+  let traumaTime = 0;
+  let aerialLift = 0;
+  let currentFov = camera.fov || 40;
+
+  const tops = () => [game.player, game.enemy, ...(game.gameMode === 'brawl' ? game.brawlSystem?.extraTops || [] : [])].filter(Boolean);
+  const isSpectating = () => game.gameMode === 'brawl' && !!game.player?.ringOut;
+
+  const onImpact = strength => {
+    trauma = Math.min(0.14, trauma + Math.min(0.14, Math.max(0, strength) * 0.035));
+    traumaTime = 0.22;
+  };
+
+  const update = dt => {
+    if (!camera || !Number.isFinite(dt) || dt <= 0) return;
+
+    const base = game.baseCamPos || fallbackBase;
+    const baseOffset = base.clone().sub(orbitCenter);
+    const orbitDistance = baseOffset.length() || 8;
+    const orbitElevation = Math.atan2(baseOffset.y, Math.hypot(baseOffset.x, baseOffset.z));
+    const orbitAngle = Math.atan2(baseOffset.x, baseOffset.z);
+
+    const cinematic = game.state === 'menu' || game.state === 'champion' || isSpectating();
+
+    if (cinematic) {
+      orbitTime += dt * 0.18;
+
+      const angle = orbitAngle + orbitTime;
+      const horizontal = orbitDistance * Math.cos(orbitElevation);
+      const target = new THREE.Vector3(
+        orbitCenter.x + Math.sin(angle) * horizontal,
+        orbitCenter.y + Math.sin(orbitElevation) * orbitDistance,
+        orbitCenter.z + Math.cos(angle) * horizontal
+      );
+
+      camera.position.lerp(target, 1 - Math.exp(-dt * 1.4));
+      camera.lookAt(orbitCenter);
+    } else {
+      const active = tops().filter(top => !top.ringOut);
+      let midpoint = new THREE.Vector3(0, -0.2, 0.3);
+
+      if (active.length) {
+        let totalWeight = 0;
+        let x = 0;
+        let z = 0;
+
+        for (const top of active) {
+          const weight = game.gameMode === 'brawl' && top === game.player ? 1.35 : 1;
+          x += top.pos.x * weight;
+          z += top.pos.y * weight;
+          totalWeight += weight;
+        }
+
+        midpoint.x = THREE.MathUtils.clamp(x / totalWeight, -0.65, 0.65);
+        midpoint.z = THREE.MathUtils.clamp(z / totalWeight, -0.65, 0.65);
+      }
+
+      const maxHopY = active.reduce((max, top) => Math.max(max, top.hopY || 0), 0);
+      const desiredLift = Math.min(0.65, maxHopY * 0.4);
+      aerialLift += (desiredLift - aerialLift) * (1 - Math.exp(-dt * 4.5));
+
+      const target = base.clone().add(midpoint);
+      target.y += aerialLift;
+
+      const lerp = 1 - Math.exp(-dt * 4.5);
+      camera.position.lerp(target, lerp);
+
+      if (traumaTime > 0) {
+        traumaTime = Math.max(0, traumaTime - dt);
+        trauma *= Math.exp(-dt * 12);
+
+        const shake = trauma * (0.45 + Math.random() * 0.55);
+        camera.position.x += (Math.random() - 0.5) * shake;
+        camera.position.y += (Math.random() - 0.5) * shake;
+        camera.position.z += (Math.random() - 0.5) * shake;
+      } else {
+        trauma = 0;
+      }
+
+      camera.lookAt(midpoint.x, -0.2 + aerialLift * 0.35, midpoint.z);
+    }
+
+    let targetFov = 40;
+
+    if (game.state === 'playing' || game.state === 'countdown') {
+      const dashActive = tops().some(top => top.dashActive && !top.ringOut);
+      if (dashActive) targetFov = 42;
+      if (game.player?.ringOut) targetFov = 37;
+    } else if (isSpectating()) {
+      targetFov = 37;
+    }
+
+    currentFov += (targetFov - currentFov) * (1 - Math.exp(-dt * 3.5));
+
+    if (camera.fov !== undefined && Math.abs(camera.fov - currentFov) > 0.01) {
+      camera.fov = currentFov;
+      camera.updateProjectionMatrix();
+    }
+  };
+
+  return { onImpact, update };
+}
+
+function installResponsiveProductionUI(game) {
+  const styleId = 'responsiveProdUI';
+  let style = document.getElementById(styleId);
+  if (!style) {
+    style = document.createElement('style');
+    style.id = styleId;
+    document.head.appendChild(style);
+  }
+
+  style.textContent = `
+    #modeSelectOverlay,
+    #modeSelectOverlay *,
+    #pauseScreen,
+    #pauseScreen *,
+    #championScreen,
+    #championScreen *,
+    #result,
+    #result *,
+    #lattusModal,
+    #lattusModal *,
+    #howToModal,
+    #howToModal * {
+      touch-action: pan-y !important;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    #modeSelectOverlay,
+    #pauseScreen,
+    #championScreen,
+    #lattusModal,
+    #howToModal {
+      overflow-y: auto !important;
+      align-items: flex-start !important;
+      padding: max(12px, env(safe-area-inset-top)) 14px
+        max(16px, env(safe-area-inset-bottom)) !important;
+      box-sizing: border-box !important;
+    }
+
+    #modeSelectOverlay > *,
+    #pauseScreen > *,
+    #championScreen > *,
+    #lattusModal > *,
+    #howToModal > * {
+      margin: auto !important;
+      flex-shrink: 0;
+    }
+
+    #brawlSpectateBar {
+      z-index: 45 !important;
+    }
+
+    body.mode-brawl .topline {
+      display: none !important;
+    }
+
+    body.mode-brawl #brawlRivalsPill {
+      position: fixed !important;
+      top: max(10px, env(safe-area-inset-top)) !important;
+      left: 58px !important;
+      z-index: 35 !important;
+      margin: 0 !important;
+      padding: 5px 12px !important;
+      font-size: 10px !important;
+    }
+
+    #modeSelectOverlay .mode-panel {
+      max-height: 88dvh !important;
+      overflow-y: auto !important;
+      overscroll-behavior: contain !important;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    @media (max-height: 540px) {
+      .topline {
+        top: 6px !important;
+        height: 26px !important;
+        font-size: 10px !important;
+      }
+
+      .sidebtn {
+        top: 6px !important;
+        width: 34px !important;
+        height: 34px !important;
+      }
+
+      .scoreRow {
+        top: 36px !important;
+        height: 32px !important;
+        width: min(460px, 64vw) !important;
+        left: 50% !important;
+        right: auto !important;
+        transform: translateX(-50%) !important;
+      }
+
+      .score {
+        height: 32px !important;
+        padding: 3px 8px !important;
+      }
+
+      .orb {
+        width: 22px !important;
+        height: 22px !important;
+        flex-basis: 22px !important;
+      }
+
+      #joystick {
+        width: 78px !important;
+        height: 78px !important;
+        left: 12px !important;
+        bottom: 10px !important;
+      }
+
+      #dash {
+        width: 70px !important;
+        height: 70px !important;
+        right: 12px !important;
+        bottom: 10px !important;
+      }
+
+      #hint {
+        display: none !important;
+      }
+
+      #modeSelectOverlay .mode-panel {
+        width: min(92vw, 660px) !important;
+        padding: 12px 14px !important;
+      }
+
+      #modeSelectOverlay button,
+      #modeSelectOverlay .mode-button {
+        min-height: 36px !important;
+        padding: 6px 10px !important;
+        font-size: 11px !important;
+        margin: 4px 0 !important;
+      }
+
+      #pauseScreen,
+      #championScreen,
+      #result {
+        max-height: 88dvh !important;
+        overflow-y: auto !important;
+        padding: 12px 16px !important;
+        font-size: clamp(11px, 2.5vh, 15px) !important;
+        box-sizing: border-box !important;
+      }
+
+      #pauseScreen button,
+      #championScreen button,
+      #result button {
+        min-height: 34px !important;
+        padding: 6px 12px !important;
+        margin: 4px !important;
+      }
+    }
+
+    @media (min-width: 768px) and (min-height: 600px) and (pointer: coarse) {
+      .scoreRow {
+        top: 62px !important;
+        width: min(560px, 68vw) !important;
+      }
+
+      #joystick {
+        width: 96px !important;
+        height: 96px !important;
+        left: 22px !important;
+        bottom: 22px !important;
+      }
+
+      #dash {
+        width: 84px !important;
+        height: 84px !important;
+        right: 22px !important;
+        bottom: 22px !important;
+      }
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      #joystick,
+      #dash {
+        display: none !important;
+      }
+
+      .scoreRow {
+        top: 56px !important;
+        width: min(580px, 56vw) !important;
+        left: 50% !important;
+        transform: translateX(-50%) !important;
+      }
+
+      #hint {
+        position: fixed !important;
+        left: 50% !important;
+        right: auto !important;
+        bottom: max(12px, env(safe-area-inset-bottom)) !important;
+        transform: translateX(-50%) !important;
+        text-align: center !important;
+        max-width: 90vw !important;
+        white-space: nowrap;
+        font-size: 11px !important;
+        opacity: 0.78;
+        pointer-events: none;
+      }
+
+      button,
+      .button,
+      .mode-button,
+      .sidebtn {
+        transition: filter 140ms ease, transform 140ms ease;
+      }
+
+      button:hover,
+      .button:hover,
+      .mode-button:hover,
+      .sidebtn:hover {
+        filter: brightness(1.12);
+      }
+    }
+
+    @media (max-width: 767px) and (min-height: 541px) {
+      #modeSelectOverlay .mode-panel {
+        width: min(94vw, 520px) !important;
+        max-height: 88dvh !important;
+      }
+
+      .scoreRow {
+        width: min(94vw, 460px) !important;
+      }
+    }
+  `;
+
+  const resize = () => {
+    const width = Math.max(1, window.innerWidth);
+    const height = Math.max(1, window.innerHeight);
+    const aspect = width / Math.max(1, height);
+    const tanHalf = Math.tan(THREE.MathUtils.degToRad(20));
+
+    const widthDistance = (4.7 * 1.18) /
+      (tanHalf * Math.max(0.45, aspect));
+
+    const heightDistance =
+      ((4.7 * 1.24) / tanHalf) *
+      Math.sin(THREE.MathUtils.degToRad(46)) + 1.8;
+
+    const distance = Math.max(widthDistance, heightDistance, 11.4);
+    const elevation = THREE.MathUtils.degToRad(46);
+
+    if (!game.baseCamPos) game.baseCamPos = new THREE.Vector3();
+    game.baseCamPos.set(
+      0,
+      distance * Math.sin(elevation),
+      distance * Math.cos(elevation)
+    );
+
+    if (game.camera) {
+      game.camera.aspect = aspect;
+      game.camera.updateProjectionMatrix();
+    }
+
+    if (game.autoQuality) {
+      game.autoQuality.applyResize();
+    } else {
+      game.renderer?.setSize(width, height, false);
+    }
+  };
+  game.resize = resize;
+
+  let resizeTimer = null;
+  const scheduleResize = () => {
+    if (resizeTimer !== null) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      resizeTimer = null;
+      resize();
+    }, 120);
+  };
+
+  const finePointer = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
+  const hint = document.getElementById('hint');
+  if (finePointer && hint) {
+    hint.textContent = 'WASD / ARROWS TO STEER · SPACE OR CLICK TO DASH · ESC PAUSE';
+  }
+
+  const onKeyDown = event => {
+    if (
+      game.state === 'playing' &&
+      (event.code === 'ShiftLeft' || event.code === 'ShiftRight') &&
+      !event.repeat
+    ) {
+      game.dash?.();
+    }
+  };
+
+  const onCanvasClick = event => {
+    if (
+      finePointer &&
+      game.state === 'playing' &&
+      event.button === 0
+    ) {
+      game.dash?.();
+    }
+  };
+
+  const canvas = game.renderer?.domElement;
+  if (finePointer) {
+    window.addEventListener('keydown', onKeyDown);
+    canvas?.addEventListener('click', onCanvasClick);
+  }
+
+  window.addEventListener('resize', scheduleResize, { passive: true });
+  window.addEventListener('orientationchange', scheduleResize, { passive: true });
+  resize();
+
+  return {
+    resize,
+    destroy() {
+      window.removeEventListener('resize', scheduleResize);
+      window.removeEventListener('orientationchange', scheduleResize);
+      window.removeEventListener('keydown', onKeyDown);
+      canvas?.removeEventListener('click', onCanvasClick);
+      if (resizeTimer !== null) clearTimeout(resizeTimer);
+      if (style && style.id === styleId) style.remove();
+    }
+  };
+}
+
+function installPass65PhotorealTexturesAndAdaptiveFPS(game) {
+  const loader = new THREE.TextureLoader();
+  const maxAniso = Math.min(
+    16,
+    game.renderer?.capabilities?.getMaxAnisotropy?.() || 8
+  );
+
+  const loadTex = (url, repeatX, repeatY, isColor = true) => {
+    const tex = loader.load(url);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    tex.anisotropy = maxAniso;
+    tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  const floorTex = loadTex('./pit_clay.webp', 1, 1);
+  const groundTex = loadTex('./pit_clay.webp', 24, 24);
+
+  const applyGroundMaterial = (mesh, tex, bumpScale, hex) => {
+    if (!mesh?.material) return;
+
+    const materials = Array.isArray(mesh.material)
+      ? mesh.material
+      : [mesh.material];
+
+    for (const mat of materials) {
+      if (!mat) continue;
+      mat.map = tex;
+      mat.bumpMap = tex;
+      mat.bumpScale = bumpScale;
+      mat.roughness = hex === 0xffffff ? 0.92 : 0.95;
+      mat.metalness = 0;
+      mat.color?.setHex?.(hex);
+      mat.needsUpdate = true;
+    }
+  };
+
+  const floor = game.arena?.floor;
+  if (floor?.geometry) {
+    const geometry = floor.geometry;
+    const pos = geometry.getAttribute('position');
+
+    if (pos) {
+      let uv = geometry.getAttribute('uv');
+      if (!uv || uv.count !== pos.count) {
+        uv = new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2);
+        geometry.setAttribute('uv', uv);
+      }
+
+      for (let i = 0; i < pos.count; i++) {
+        uv.setXY(
+          i,
+          pos.getX(i) * 0.24 + 0.5,
+          pos.getZ(i) * 0.24 + 0.5
+        );
+      }
+
+      uv.needsUpdate = true;
+    }
+
+    applyGroundMaterial(floor, floorTex, 0.045, 0xffffff);
+  }
+
+  applyGroundMaterial(game.arena?.ground, groundTex, 0.04, 0xd8b89c);
+
+  const ropeTex = loadTex('./rope_ring.webp', 26, 2);
+  const rope = new THREE.Mesh(
+    new THREE.TorusGeometry(4.58, 0.145, 20, 128),
+    new THREE.MeshStandardMaterial({
+      map: ropeTex,
+      bumpMap: ropeTex,
+      bumpScale: 0.055,
+      roughness: 0.88,
+      metalness: 0
+    })
+  );
+  rope.rotation.x = Math.PI / 2;
+  rope.position.set(0, 0.56, 0);
+  rope.name = 'pass65JuteRopeRing';
+  game.scene?.add(rope);
+
+  const playerTex = loadTex('./lattu_player.webp', 1, 1);
+  const lohaTex = loadTex('./lattu_loha.webp', 1, 1);
+
+  const applyTopPhotoTex = (top, tex, roughness, metalness) => {
+    if (!top?.spinMesh) return;
+
+    top.spinMesh.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+
+      const materials = Array.isArray(obj.material)
+        ? obj.material
+        : [obj.material];
+
+      for (const mat of materials) {
+        if (!mat || (mat.metalness ?? 0) >= 0.72) continue;
+
+        mat.map = tex;
+        mat.bumpMap = tex;
+        mat.bumpScale = 0.028;
+        mat.roughness = roughness;
+        mat.metalness = metalness;
+        mat.color?.setHex?.(0xffffff);
+        mat.needsUpdate = true;
+      }
+    });
+  };
+
+  applyTopPhotoTex(game.player, playerTex, 0.62, 0.06);
+
+  const applyLohaIfSelected = () => {
+    if (
+      game.enemy &&
+      (game.enemy.bossId === 'loha' || !game.enemy.bossId)
+    ) {
+      applyTopPhotoTex(game.enemy, lohaTex, 0.44, 0.52);
+    }
+  };
+
+  applyLohaIfSelected();
+
+  const originalResetRound = game.resetRound;
+  if (typeof originalResetRound === 'function') {
+    const wrappedResetRound = function (...args) {
+      const result = originalResetRound.apply(this, args);
+      applyTopPhotoTex(game.player, playerTex, 0.62, 0.06);
+      applyLohaIfSelected();
+      return result;
+    };
+
+    wrappedResetRound._p65Wrapped = true;
+    game.resetRound = wrappedResetRound;
+  }
+
+  const courtyardTex = loadTex('./courtyard_360.webp', 2, 1);
+  const courtyard = new THREE.Mesh(
+    new THREE.CylinderGeometry(16.5, 16.5, 13.5, 64, 1, true),
+    new THREE.MeshBasicMaterial({
+      map: courtyardTex,
+      side: THREE.BackSide,
+      fog: true
+    })
+  );
+  courtyard.position.set(0, 4.3, 0);
+  courtyard.name = 'pass65CourtyardCyclorama';
+  game.scene?.add(courtyard);
+
+  game.scene.fog = new THREE.FogExp2(0x1e130c, 0.022);
+
+  const renderer = game.renderer;
+  const targetRatio = Math.min(
+    window.devicePixelRatio || 1,
+    (navigator.maxTouchPoints || 0) > 0 ? 1.75 : 2.0
+  );
+
+  let currentRatio = targetRatio;
+  let rafId = 0;
+  let destroyed = false;
+  let sampleStart = performance.now();
+  let frameCount = 0;
+
+  renderer?.setPixelRatio?.(currentRatio);
+
+  const monitorFPS = (now) => {
+    if (destroyed) return;
+
+    frameCount++;
+
+    const elapsed = now - sampleStart;
+    if (elapsed >= 1200) {
+      const avgFPS = frameCount * 1000 / elapsed;
+
+      if (avgFPS < 48) {
+        currentRatio = Math.max(0.75, currentRatio - 0.15);
+        renderer?.setPixelRatio?.(currentRatio);
+      } else if (avgFPS > 56 && currentRatio < targetRatio) {
+        currentRatio = Math.min(targetRatio, currentRatio + 0.10);
+        renderer?.setPixelRatio?.(currentRatio);
+      }
+
+      frameCount = 0;
+      sampleStart = now;
+    }
+
+    rafId = requestAnimationFrame(monitorFPS);
+  };
+
+  rafId = requestAnimationFrame(monitorFPS);
+
+  return {
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      cancelAnimationFrame(rafId);
+    }
+  };
+}
+
+function installPass64BrawlEndStatsFix(game) {
+  if (!game) return { destroy() {} };
+
+  let playerBrawlRank = 1;
+  let rivalsOutCount = 0;
+  let playerLocked = false;
+
+  const brawlSystem = game.brawlSystem;
+
+  if (brawlSystem &&
+      typeof brawlSystem.fixedUpdate === 'function' &&
+      !brawlSystem._p64Wrapped) {
+    brawlSystem._p64Wrapped = true;
+
+    const originalFixedUpdate = brawlSystem.fixedUpdate;
+
+    brawlSystem.fixedUpdate = function (...args) {
+      const result = originalFixedUpdate.apply(this, args);
+
+      if (!this.isBrawl?.() || game.state !== 'playing') return result;
+
+      const bots = [
+        game.enemy,
+        ...(this.extraTops || [])
+      ].filter(Boolean);
+
+      const outBots = bots.filter(bot => bot.ringOut).length;
+
+      if (!playerLocked) {
+        if (!game.player?.ringOut) {
+          rivalsOutCount = outBots;
+          playerBrawlRank = Math.max(
+            1,
+            bots.length - outBots + 1
+          );
+        } else {
+          playerBrawlRank = Math.max(
+            1,
+            bots.length - outBots + 1
+          );
+          rivalsOutCount = outBots;
+          playerLocked = true;
+        }
+      }
+
+      return result;
+    };
+  }
+
+  if (typeof game.resetRound === 'function' && !game._p64ResetWrapped) {
+    game._p64ResetWrapped = true;
+
+    const originalResetRound = game.resetRound;
+
+    game.resetRound = function (...args) {
+      const result = originalResetRound.apply(this, args);
+
+      playerBrawlRank = 1;
+      rivalsOutCount = 0;
+      playerLocked = false;
+
+      return result;
+    };
+  }
+
+  if (typeof game.showChampion === 'function' && !game._p64ChampWrapped) {
+    game._p64ChampWrapped = true;
+
+    const originalShowChampion = game.showChampion;
+
+    game.showChampion = function (playerWon, ...args) {
+      const result = originalShowChampion.call(this, playerWon, ...args);
+
+      const champDots = document.querySelector('#champDots');
+      const labels = document.querySelectorAll(
+        '#champStatsStrip .champ-stat-label'
+      );
+      const peakRpm = document.querySelector('#statPeakRpm');
+      const spinLeft = document.querySelector('#statSpinLeft');
+
+      if (game.brawlSystem?.isBrawl?.()) {
+        if (champDots) champDots.style.display = 'none';
+
+        if (labels[0]) labels[0].textContent = 'RANK';
+        if (peakRpm) {
+          peakRpm.textContent = playerWon
+            ? '#1'
+            : '#' + Math.min(4, Math.max(2, playerBrawlRank));
+        }
+
+        if (labels[1]) labels[1].textContent = 'RIVALS OUT';
+        if (spinLeft) spinLeft.textContent = `${rivalsOutCount} / 3`;
+      } else {
+        if (champDots) champDots.style.display = '';
+
+        if (labels[0]) labels[0].textContent = 'PEAK RPM';
+        if (labels[1]) labels[1].textContent = 'SPIN LEFT';
+      }
+
+      return result;
+    };
+  }
+
+  return { destroy() {} };
+}
+
+function installPass63EndScreenAndDashClashFix(game) {
+  if (!game) return { destroy() {} };
+
+  if (typeof game.showChampion === 'function' && !game._p63ChampWrapped) {
+    game._p63ChampWrapped = true;
+    const originalShowChampion = game.showChampion;
+
+    game.showChampion = function (...args) {
+      const result = originalShowChampion.apply(this, args);
+
+      const champion = document.querySelector('#championScreen');
+      if (champion) {
+        champion.hidden = false;
+        champion.style.display = 'flex';
+      }
+
+      for (const selector of [
+        '#startScreen',
+        '#result',
+        '#pauseScreen',
+        '#brawlSpectateBar'
+      ]) {
+        const el = document.querySelector(selector);
+        if (el) {
+          el.hidden = true;
+          el.style.display = 'none';
+        }
+      }
+
+      return result;
+    };
+  }
+
+  if (typeof game.showMenu === 'function' && !game._p63MenuWrapped) {
+    game._p63MenuWrapped = true;
+    const originalShowMenu = game.showMenu;
+
+    game.showMenu = function (...args) {
+      const result = originalShowMenu.apply(this, args);
+
+      const start = document.querySelector('#startScreen');
+      if (start) {
+        start.hidden = false;
+        start.style.display = 'flex';
+      }
+
+      const champion = document.querySelector('#championScreen');
+      if (champion) {
+        champion.hidden = true;
+        champion.style.display = 'none';
+      }
+
+      return result;
+    };
+  }
+
+  const brawlSystem = game.brawlSystem;
+
+  if (brawlSystem &&
+      typeof brawlSystem.fixedUpdate === 'function' &&
+      !brawlSystem._p63Wrapped) {
+    brawlSystem._p63Wrapped = true;
+
+    const originalFixedUpdate = brawlSystem.fixedUpdate;
+    const pairCooldowns = new Map();
+
+    brawlSystem.fixedUpdate = function (dt, ...args) {
+      const result = originalFixedUpdate.call(this, dt, ...args);
+
+      if (!this.isBrawl?.() || game.state !== 'playing') return result;
+
+      const delta = Math.max(0, Math.min(Number(dt) || 0, 0.1));
+      const tops = [
+        game.player,
+        game.enemy,
+        ...(this.extraTops || [])
+      ].filter(top => top && !top.ringOut);
+
+      for (const top of tops) {
+        top._p62PopY = Math.max(0, Math.min(1.05, top._p62PopY || 0));
+        top._p62PopVy = (top._p62PopVy || 0) - 13.5 * delta;
+        top._p62PopY += top._p62PopVy * delta;
+
+        if (top._p62PopY <= 0) {
+          top._p62PopY = 0;
+          top._p62PopVy = 0;
+        } else if (top._p62PopY >= 1.05) {
+          top._p62PopY = 1.05;
+          top._p62PopVy = Math.min(0, top._p62PopVy);
+        }
+      }
+
+      for (let i = 0; i < tops.length; i++) {
+        const a = tops[i];
+
+        for (let j = i + 1; j < tops.length; j++) {
+          const b = tops[j];
+
+          const dx = (a.pos?.x ?? a.group?.position.x ?? 0) -
+            (b.pos?.x ?? b.group?.position.x ?? 0);
+          const dz = (a.pos?.y ?? a.group?.position.z ?? 0) -
+            (b.pos?.y ?? b.group?.position.z ?? 0);
+
+          const reach = (a.r || 0.42) + (b.r || 0.42) + 0.14;
+          if (dx * dx + dz * dz > reach * reach) continue;
+
+          const avx = a.vel?.x || 0;
+          const avz = a.vel?.y || 0;
+          const bvx = b.vel?.x || 0;
+          const bvz = b.vel?.y || 0;
+          const relativeSpeed = Math.hypot(avx - bvx, avz - bvz);
+
+          if (a.dashActive !== true &&
+              b.dashActive !== true &&
+              relativeSpeed <= 4.8) continue;
+
+          let idA = a._p63PairId;
+          let idB = b._p63PairId;
+
+          if (!idA) idA = a._p63PairId =
+            `p63-${Math.random().toString(36).slice(2)}`;
+          if (!idB) idB = b._p63PairId =
+            `p63-${Math.random().toString(36).slice(2)}`;
+
+          const key = idA < idB ? `${idA}|${idB}` : `${idB}|${idA}`;
+          if ((pairCooldowns.get(key) || 0) > 0) continue;
+
+          pairCooldowns.set(key, 1.4);
+
+          a._p62PopVy = 4.6;
+          b._p62PopVy = 4.6;
+
+          const midX = (
+            (a.pos?.x ?? a.group?.position.x ?? 0) +
+            (b.pos?.x ?? b.group?.position.x ?? 0)
+          ) * 0.5;
+
+          const midZ = (
+            (a.pos?.y ?? a.group?.position.z ?? 0) +
+            (b.pos?.y ?? b.group?.position.z ?? 0)
+          ) * 0.5;
+
+          const groundY = game.arena?.heightAt?.(
+            Math.hypot(midX, midZ)
+          ) ?? 0;
+
+          game.clashVFX?.trigger?.(
+            midX,
+            groundY + 0.65,
+            midZ,
+            1.25
+          );
+        }
+      }
+
+      for (const [key, time] of pairCooldowns) {
+        const next = time - delta;
+        if (next <= 0) pairCooldowns.delete(key);
+        else pairCooldowns.set(key, next);
+      }
+
+      return result;
+    };
+  }
+
+  return { destroy() {} };
+}
+
+function installPass62GroundedRealismFix(game) {
+  if (!game) return { destroy() {} };
+
+  const brawlSystem = game.brawlSystem;
+
+  if (brawlSystem && typeof brawlSystem.fixedUpdate === 'function' &&
+      !brawlSystem._p62Wrapped) {
+    brawlSystem._p62Wrapped = true;
+
+    const originalFixedUpdate = brawlSystem.fixedUpdate;
+    const pairCooldowns = new Map();
+
+    brawlSystem.fixedUpdate = function (dt, ...args) {
+      const result = originalFixedUpdate.call(this, dt, ...args);
+
+      if (!this.isBrawl?.() || game.state !== 'playing') return result;
+
+      const delta = Math.max(0, Math.min(Number(dt) || 0, 0.1));
+      const tops = [
+        game.player,
+        game.enemy,
+        ...(this.extraTops || [])
+      ].filter(top => top && top.hp > 0 && !top.ringOut);
+
+      for (const top of tops) {
+        top._p60AirY = 0;
+        top._p60AirVy = 0;
+        top._p61AirSyncTimer = 0;
+        top._p61Partner = null;
+
+        top._p62PopY = Math.max(0, Math.min(0.55, top._p62PopY || 0));
+        top._p62PopVy = top._p62PopVy || 0;
+
+        top._p62PopVy -= 18.0 * delta;
+        top._p62PopY += top._p62PopVy * delta;
+
+        if (top._p62PopY <= 0) {
+          top._p62PopY = 0;
+          top._p62PopVy = 0;
+        } else if (top._p62PopY >= 0.55) {
+          top._p62PopY = 0.55;
+          top._p62PopVy = Math.min(0, top._p62PopVy);
+        }
+      }
+
+      for (let i = 0; i < tops.length; i++) {
+        const a = tops[i];
+
+        for (let j = i + 1; j < tops.length; j++) {
+          const b = tops[j];
+
+          if (a.dashActive !== true || b.dashActive !== true) continue;
+
+          const dx = (a.pos?.x ?? a.group?.position.x ?? 0) -
+            (b.pos?.x ?? b.group?.position.x ?? 0);
+          const dz = (a.pos?.y ?? a.group?.position.z ?? 0) -
+            (b.pos?.y ?? b.group?.position.z ?? 0);
+
+          const reach = (a.r || 0.42) + (b.r || 0.42) + 0.04;
+          if (dx * dx + dz * dz > reach * reach) continue;
+
+          let idA = a._p62PairId;
+          let idB = b._p62PairId;
+
+          if (!idA) idA = a._p62PairId = `p62-${Math.random().toString(36).slice(2)}`;
+          if (!idB) idB = b._p62PairId = `p62-${Math.random().toString(36).slice(2)}`;
+
+          const key = idA < idB ? `${idA}|${idB}` : `${idB}|${idA}`;
+          const remaining = pairCooldowns.get(key) || 0;
+
+          if (remaining > 0) continue;
+
+          pairCooldowns.set(key, 2.5);
+
+          a._p62PopY = Math.max(a._p62PopY || 0, 0.001);
+          b._p62PopY = Math.max(b._p62PopY || 0, 0.001);
+          a._p62PopVy = 3.2;
+          b._p62PopVy = 3.2;
+
+          const midX = (
+            (a.pos?.x ?? a.group?.position.x ?? 0) +
+            (b.pos?.x ?? b.group?.position.x ?? 0)
+          ) * 0.5;
+
+          const midZ = (
+            (a.pos?.y ?? a.group?.position.z ?? 0) +
+            (b.pos?.y ?? b.group?.position.z ?? 0)
+          ) * 0.5;
+
+          const groundY = game.arena?.heightAt?.(
+            Math.hypot(midX, midZ)
+          ) ?? 0;
+
+          game.clashVFX?.trigger?.(
+            midX,
+            groundY + 0.35,
+            midZ,
+            1.15
+          );
+        }
+      }
+
+      for (const [key, time] of pairCooldowns) {
+        const next = time - delta;
+        if (next <= 0) pairCooldowns.delete(key);
+        else pairCooldowns.set(key, next);
+      }
+
+      return result;
+    };
+  }
+
+  if (brawlSystem && typeof brawlSystem.visualUpdate === 'function' &&
+      !brawlSystem._p62VisualWrapped) {
+    brawlSystem._p62VisualWrapped = true;
+
+    const originalVisualUpdate = brawlSystem.visualUpdate;
+
+    brawlSystem.visualUpdate = function (dt, ...args) {
+      const result = originalVisualUpdate.call(this, dt, ...args);
+
+      if (!this.isBrawl?.() || game.state !== 'playing') return result;
+
+      const tops = [
+        game.player,
+        game.enemy,
+        ...(this.extraTops || [])
+      ];
+
+      for (const top of tops) {
+        if (!top || top.ringOut || !top.group || !top.pos) continue;
+
+        const popY = top._p62PopY || 0;
+        const groundY = game.arena?.heightAt?.(
+          Math.hypot(top.pos.x, top.pos.y)
+        ) ?? 0;
+
+        top.hopY = popY;
+        top.hopVy = 0;
+
+        top.group.position.set(
+          top.pos.x,
+          groundY + popY,
+          top.pos.y
+        );
+      }
+
+      return result;
+    };
+  }
+
+  if (typeof game.resetRound === 'function' && !game._p62ResetWrapped) {
+    game._p62ResetWrapped = true;
+
+    const originalResetRound = game.resetRound;
+
+    game.resetRound = function (...args) {
+      const result = originalResetRound.apply(this, args);
+
+      if (game.brawlSystem?.isBrawl?.()) {
+        const pill = document.querySelector('#brawlRivalsPill');
+        if (pill) pill.style.display = '';
+      }
+
+      return result;
+    };
+  }
+
+  return { destroy() {} };
+}
+
+function installPass61AerialSyncAndCleanScreens(game) {
+  if (!game || game._p61Installed) return { destroy() {} };
+  game._p61Installed = true;
+
+  const alive = top =>
+    !!top &&
+    top.hp > 0 &&
+    !top.ringOut &&
+    top.group &&
+    top.group.visible !== false;
+
+  const getTops = () => [
+    game.player,
+    game.enemy,
+    ...(game.brawlSystem?.extraTops || [])
+  ].filter(alive);
+
+  const originalTrigger = game.clashVFX?.trigger;
+  if (game.clashVFX && typeof originalTrigger === 'function' &&
+      !game.clashVFX._p61Wrapped) {
+    game.clashVFX._p61Wrapped = true;
+    game.clashVFX.trigger = function (x, y, z, ...args) {
+      if (game.brawlSystem?.isBrawl?.() && game.state === 'playing') {
+        let highestAirY = 0;
+
+        for (const top of getTops()) {
+          const airY = top._p60AirY || 0;
+          if (airY <= 0.12) continue;
+
+          const dx = (top.pos?.x ?? top.group.position.x) - x;
+          const dz = (top.pos?.y ?? top.group.position.z) - z;
+
+          if (dx * dx + dz * dz <= 1.8 * 1.8) {
+            highestAirY = Math.max(highestAirY, airY);
+          }
+        }
+
+        if (highestAirY > 0.12) {
+          y = (game.arena?.heightAt?.(Math.hypot(x, z)) ?? 0) +
+            highestAirY + 0.18;
+        }
+      }
+
+      return originalTrigger.call(this, x, y, z, ...args);
+    };
+  }
+
+  const brawlSystem = game.brawlSystem;
+  const originalFixedUpdate = brawlSystem?.fixedUpdate;
+
+  if (brawlSystem && typeof originalFixedUpdate === 'function' &&
+      !brawlSystem._p61Wrapped) {
+    brawlSystem._p61Wrapped = true;
+
+    brawlSystem.fixedUpdate = function (dt, ...args) {
+      const result = originalFixedUpdate.call(this, dt, ...args);
+
+      if (!this.isBrawl?.() || game.state !== 'playing') return result;
+
+      const tops = getTops();
+      const delta = Math.max(0, Math.min(Number(dt) || 0, 0.1));
+
+      for (let i = 0; i < tops.length; i++) {
+        const a = tops[i];
+
+        for (let j = i + 1; j < tops.length; j++) {
+          const b = tops[j];
+
+          const dx = (a.pos?.x ?? a.group.position.x) -
+            (b.pos?.x ?? b.group.position.x);
+          const dz = (a.pos?.y ?? a.group.position.z) -
+            (b.pos?.y ?? b.group.position.z);
+
+          const distanceSq = dx * dx + dz * dz;
+          const radiusA = a.r || 0.42;
+          const radiusB = b.r || 0.42;
+          const reach = radiusA + radiusB + 0.42;
+
+          if (distanceSq > reach * reach) continue;
+
+          const avx = a.vel?.x || 0;
+          const avz = a.vel?.y || 0;
+          const bvx = b.vel?.x || 0;
+          const bvz = b.vel?.y || 0;
+          const relativeSpeed = Math.hypot(avx - bvx, avz - bvz);
+
+          const eitherAirborne =
+            (a._p60AirY || 0) > 0.18 ||
+            (b._p60AirY || 0) > 0.18;
+
+          const highClash =
+            relativeSpeed > 4.0 ||
+            !!a.dashActive ||
+            !!b.dashActive;
+
+          if (!eitherAirborne && !highClash) continue;
+
+          const syncY = Math.max(a._p60AirY || 0, b._p60AirY || 0);
+          const syncVy = Math.max(
+            a._p60AirVy || 0,
+            b._p60AirVy || 0,
+            5.2
+          );
+
+          a._p60AirY = b._p60AirY = syncY;
+          a._p60AirVy = b._p60AirVy = syncVy;
+
+          a._p61Partner = b;
+          b._p61Partner = a;
+          a._p61AirSyncTimer = 0.85;
+          b._p61AirSyncTimer = 0.85;
+        }
+      }
+
+      for (const top of tops) {
+        const partner = top._p61Partner;
+
+        if ((top._p61AirSyncTimer || 0) > 0 &&
+            alive(partner) &&
+            tops.includes(partner)) {
+          const avg = (
+            (top._p60AirY || 0) +
+            (partner._p60AirY || 0)
+          ) * 0.5;
+
+          top._p60AirY = partner._p60AirY = avg;
+          top._p61AirSyncTimer = Math.max(
+            0,
+            top._p61AirSyncTimer - delta
+          );
+        } else if (top._p61AirSyncTimer > 0) {
+          top._p61AirSyncTimer = 0;
+          top._p61Partner = null;
+        }
+
+        if ((top._p60AirY || 0) > 0.15) {
+          let nearbyAirborne = false;
+          const tx = top.pos?.x ?? top.group.position.x;
+          const tz = top.pos?.y ?? top.group.position.z;
+
+          for (const other of tops) {
+            if (other === top || (other._p60AirY || 0) <= 0.15) continue;
+
+            const ox = other.pos?.x ?? other.group.position.x;
+            const oz = other.pos?.y ?? other.group.position.z;
+
+            if ((tx - ox) ** 2 + (tz - oz) ** 2 <= 2.4 * 2.4) {
+              nearbyAirborne = true;
+              break;
+            }
+          }
+
+          if (!nearbyAirborne) {
+            top._p60AirVy = Math.min(top._p60AirVy || 0, -4.5);
+          }
+        }
+      }
+
+      return result;
+    };
+  }
+
+  function cleanArenaVFX() {
+    if (game.dashTrail) {
+      game.dashTrail.visible = false;
+      game.dashTrail.geometry?.setDrawRange?.(0, 0);
+    }
+
+    game.clashVFX?.update?.(10);
+    document.body.classList.remove('brawl-spectating');
+  }
+
+  function hideElement(selector) {
+    const element = document.querySelector(selector);
+    if (!element) return;
+    element.hidden = true;
+    element.style.display = 'none';
+  }
+
+  function showElement(selector) {
+    const element = document.querySelector(selector);
+    if (!element) return;
+    element.hidden = false;
+    element.style.display = '';
+  }
+
+  function resetTopUpright(top) {
+    if (!top) return;
+
+    top.ringOut = false;
+    top.toppling = false;
+    top.hopY = 0;
+    top.hopVy = 0;
+    top._p60AirY = 0;
+    top._p60AirVy = 0;
+    top._p61AirSyncTimer = 0;
+    top._p61Partner = null;
+
+    top.tiltGroup?.rotation?.set?.(0, 0, 0);
+
+    if (top.group) top.group.visible = true;
+    if (top.shadow) top.shadow.visible = true;
+  }
+
+  if (typeof game.showMenu === 'function' && !game._p61MenuWrapped) {
+    game._p61MenuWrapped = true;
+    const originalShowMenu = game.showMenu;
+
+    game.showMenu = function (...args) {
+      const result = originalShowMenu.apply(this, args);
+
+      hideElement('#championScreen');
+      hideElement('#result');
+      hideElement('#pauseScreen');
+      hideElement('#modeSelectOverlay');
+      hideElement('#brawlRivalsPill');
+      hideElement('#brawlSpectateBar');
+      showElement('#startScreen');
+
+      for (const top of game.brawlSystem?.extraTops || []) {
+        if (top?.group) top.group.visible = false;
+        if (top?.shadow) top.shadow.visible = false;
+      }
+
+      resetTopUpright(game.player);
+      resetTopUpright(game.enemy);
+      cleanArenaVFX();
+
+      return result;
+    };
+  }
+
+  if (typeof game.showChampion === 'function' && !game._p61ChampWrapped) {
+    game._p61ChampWrapped = true;
+    const originalShowChampion = game.showChampion;
+
+    game.showChampion = function (...args) {
+      const result = originalShowChampion.apply(this, args);
+
+      showElement('#championScreen');
+      hideElement('#startScreen');
+      hideElement('#result');
+      hideElement('#pauseScreen');
+      hideElement('#modeSelectOverlay');
+      hideElement('#brawlRivalsPill');
+      hideElement('#brawlSpectateBar');
+      hideElement('#joystick');
+      hideElement('#dash');
+
+      if (game.gameMode === 'brawl') {
+        const score = document.querySelector('#champScore');
+        if (score) score.textContent = 'AKHADA BRAWL · 4 TOPS';
+      }
+
+      cleanArenaVFX();
+      return result;
+    };
+  }
+
+  if (typeof game.resetRound === 'function' && !game._p61ResetWrapped) {
+    game._p61ResetWrapped = true;
+    const originalResetRound = game.resetRound;
+
+    game.resetRound = function (...args) {
+      const result = originalResetRound.apply(this, args);
+
+      hideElement('#startScreen');
+      hideElement('#championScreen');
+      hideElement('#result');
+      hideElement('#pauseScreen');
+      showElement('#joystick');
+      showElement('#dash');
+      cleanArenaVFX();
+
+      return result;
+    };
+  }
+
+  return { destroy() {} };
+}
+
+function installPass60FinalFeelAndPhysics(game) {
+  const brawlSystem = game.brawlSystem;
+  if (!brawlSystem) return { destroy() {} };
+
+  const originalFixedUpdate = brawlSystem.fixedUpdate;
+  const originalVisualUpdate = brawlSystem.visualUpdate;
+
+  if (brawlSystem._pass60Wrapped) return { destroy() {} };
+
+  const pairCooldowns = new Map();
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+  const getTops = () => [
+    game.player,
+    game.enemy,
+    ...(Array.isArray(brawlSystem.extraTops) ? brawlSystem.extraTops : [])
+  ].filter(Boolean);
+
+  const resetAirState = top => {
+    top._p60AirY = 0;
+    top._p60AirVy = 0;
+    top.hopY = 0;
+    top.hopVy = 0;
+  };
+
+  const resetOutState = top => {
+    top._p60OutVelX = 0;
+    top._p60OutVelZ = 0;
+    top._p60OutTime = 0;
+    top._p60OutY = 0.08;
+    top._p60OutVy = 0;
+    top._p60Landed = false;
+    top._p60FinalTilt = false;
+    top._p60OutInitialized = false;
+  };
+
+  const startRingOut = top => {
+    const px = top.pos?.x || 0;
+    const pz = top.pos?.y || 0;
+    let vx = top.vel?.x || 0;
+    let vz = top.vel?.y || 0;
+    let speed = Math.hypot(vx, vz);
+
+    let rx = px;
+    let rz = pz;
+    let radialLength = Math.hypot(rx, rz);
+
+    if (radialLength < 0.0001) {
+      rx = vx;
+      rz = vz;
+      radialLength = Math.hypot(rx, rz);
+    }
+
+    if (speed < 0.0001) {
+      speed = 1.6;
+      vx = radialLength > 0.0001 ? rx / radialLength * speed : speed;
+      vz = radialLength > 0.0001 ? rz / radialLength * speed : 0;
+    } else if (radialLength > 0.0001) {
+      const outward = (vx * rx + vz * rz) / radialLength;
+      if (outward <= 0.2) {
+        vx += rx / radialLength * 2.2;
+        vz += rz / radialLength * 2.2;
+        speed = Math.hypot(vx, vz);
+      }
+    }
+
+    const preservedSpeed = clamp(speed, 1.6, 9.5);
+    const directionLength = Math.hypot(vx, vz) || 1;
+
+    top._p60OutVelX = vx / directionLength * preservedSpeed;
+    top._p60OutVelZ = vz / directionLength * preservedSpeed;
+    top._p60OutTime = 0;
+    top._p60OutY = Math.max(0.08, top.group?.position?.y || 0.08);
+    top._p60OutVy = preservedSpeed > 5.2 ? 2.6 : 0.8;
+    top._p60Landed = false;
+    top._p60FinalTilt = false;
+    top._p60OutInitialized = true;
+    top.group && (top.group.visible = true);
+  };
+
+  const updateRingOut = (top, dt) => {
+    if (!top._p60OutInitialized) startRingOut(top);
+
+    top._p60OutTime += dt;
+    top.group && (top.group.visible = true);
+
+    if (!top._p60Landed) {
+      top._p60OutVy -= 11.0 * dt;
+      top._p60OutY += top._p60OutVy * dt;
+
+      if (top._p60OutY <= 0.08) {
+        top._p60OutY = 0.08;
+
+        if (top._p60OutVy < -0.25) {
+          top._p60OutVy *= -0.22;
+        } else {
+          top._p60OutVy = 0;
+          top._p60Landed = true;
+        }
+
+        if (Math.abs(top._p60OutVy) < 0.35) {
+          top._p60OutVy = 0;
+          top._p60Landed = true;
+        }
+      }
+    } else {
+      const friction = Math.exp(-2.4 * dt);
+      top._p60OutVelX *= friction;
+      top._p60OutVelZ *= friction;
+      top._p60OutY = 0.08;
+    }
+
+    if (top.pos) {
+      top.pos.x += top._p60OutVelX * dt;
+      top.pos.y += top._p60OutVelZ * dt;
+    }
+
+    const speed = Math.hypot(top._p60OutVelX, top._p60OutVelZ);
+    if (top._p60Landed && speed < 0.12) {
+      top._p60OutVelX = 0;
+      top._p60OutVelZ = 0;
+      top._p60FinalTilt = true;
+    }
+
+    if (top.group) {
+      const tilt = top.tiltGroup || top.group;
+      const decay = top._p60Landed
+        ? clamp(speed / 2.5, 0, 1)
+        : 0.35;
+      const wobble = top._p60Landed
+        ? Math.sin(top._p60OutTime * 28) * 0.28 * decay
+        : Math.sin(top._p60OutTime * 18) * 0.08;
+
+      if (tilt.rotation) {
+        if (top._p60FinalTilt) {
+          tilt.rotation.z += (1.46 - tilt.rotation.z) *
+            (1 - Math.exp(-dt * 3.5));
+          tilt.rotation.x += (-0.35 - tilt.rotation.x) *
+            (1 - Math.exp(-dt * 3.5));
+        } else {
+          tilt.rotation.z = wobble;
+          tilt.rotation.x = Math.sin(top._p60OutTime * 21) * 0.07;
+        }
+      }
+    }
+  };
+
+  const applyVelocityCapAndRimGrip = (tops, dt) => {
+    for (const top of tops) {
+      if (!top || top.ringOut || !top.pos || !top.vel) continue;
+
+      const radius = Math.hypot(top.pos.x, top.pos.y);
+      if (radius >= 2.45 && radius <= 3.25 && radius > 0.0001) {
+        const pull = (radius - 2.45) * 3.2 * dt;
+        top.vel.x -= top.pos.x / radius * pull;
+        top.vel.y -= top.pos.y / radius * pull;
+      }
+
+      const maxSpeed = top === game.player ? 8.2 : 7.4;
+      const speed = Math.hypot(top.vel.x, top.vel.y);
+
+      if (speed > maxSpeed) {
+        const scale = maxSpeed / speed;
+        top.vel.x *= scale;
+        top.vel.y *= scale;
+      }
+    }
+  };
+
+  const updateAirPhysics = (tops, dt) => {
+    for (const top of tops) {
+      if (!top || top.ringOut) continue;
+
+      top.hopY = 0;
+      top.hopVy = 0;
+
+      top._p60AirY = clamp(top._p60AirY || 0, 0, 1.95);
+      top._p60AirVy = top._p60AirVy || 0;
+
+      if (top._p60AirY > 0 || top._p60AirVy > 0) {
+        top._p60AirVy -= 7.4 * dt;
+        top._p60AirY += top._p60AirVy * dt;
+
+        if (top._p60AirY <= 0) {
+          top._p60AirY = 0;
+          top._p60AirVy = 0;
+        } else if (top._p60AirY >= 1.95) {
+          top._p60AirY = 1.95;
+          top._p60AirVy = Math.min(0, top._p60AirVy);
+        }
+      }
+    }
+  };
+
+  const updateAerialClashes = (tops, dt) => {
+    for (let i = 0; i < tops.length; i++) {
+      const a = tops[i];
+      if (!a || a.ringOut || !a.pos) continue;
+
+      for (let j = i + 1; j < tops.length; j++) {
+        const b = tops[j];
+        if (!b || b.ringOut || !b.pos) continue;
+
+        const dx = b.pos.x - a.pos.x;
+        const dz = b.pos.y - a.pos.y;
+        const distance = Math.hypot(dx, dz);
+        const collisionRadius =
+          (a.r || 0.42) + (b.r || 0.42) + 0.16;
+
+        if (distance > collisionRadius) continue;
+
+        const relativeSpeed = Math.hypot(
+          (a.vel?.x || 0) - (b.vel?.x || 0),
+          (a.vel?.y || 0) - (b.vel?.y || 0)
+        );
+
+        if (!a.dashActive && !b.dashActive && relativeSpeed <= 4.2) {
+          continue;
+        }
+
+        const idA = a._p60Id || (a._p60Id = `a${Math.random().toString(36).slice(2)}`);
+        const idB = b._p60Id || (b._p60Id = `b${Math.random().toString(36).slice(2)}`);
+        const key = idA < idB ? `${idA}:${idB}` : `${idB}:${idA}`;
+
+        if ((pairCooldowns.get(key) || 0) > 0) continue;
+
+        pairCooldowns.set(key, 0.75);
+        a._p60AirVy = 5.4;
+        b._p60AirVy = 5.4;
+
+        game.clashVFX?.trigger(
+          (a.pos.x + b.pos.x) * 0.5,
+          0.85,
+          (a.pos.y + b.pos.y) * 0.5,
+          1.35
+        );
+      }
+    }
+
+    for (const [key, remaining] of pairCooldowns) {
+      const next = remaining - dt;
+      if (next <= 0) pairCooldowns.delete(key);
+      else pairCooldowns.set(key, next);
+    }
+  };
+
+  if (typeof originalFixedUpdate === 'function') {
+    brawlSystem.fixedUpdate = function (...args) {
+      const result = originalFixedUpdate.apply(this, args);
+
+      if (!this.isBrawl?.() || game.state !== 'playing') return result;
+
+      const dt = Number.isFinite(args[0])
+        ? clamp(args[0], 0, 0.05)
+        : 1 / 60;
+
+      const tops = getTops();
+
+      for (const top of tops) {
+        if (!top) continue;
+
+        if (!top.ringOut) {
+          if (top._p60OutInitialized) resetOutState(top);
+          continue;
+        }
+
+        updateRingOut(top, dt);
+      }
+
+      const aliveTops = tops.filter(top => top && !top.ringOut);
+
+      applyVelocityCapAndRimGrip(aliveTops, dt);
+      updateAerialClashes(aliveTops, dt);
+      updateAirPhysics(aliveTops, dt);
+
+      return result;
+    };
+  }
+
+  if (typeof originalVisualUpdate === 'function') {
+    brawlSystem.visualUpdate = function (...args) {
+      const result = originalVisualUpdate.apply(this, args);
+
+      if (!this.isBrawl?.() || game.state !== 'playing') return result;
+
+      for (const top of getTops()) {
+        if (!top?.group || !top.pos) continue;
+
+        top.group.visible = true;
+
+        if (top.ringOut) {
+          top.hopY = 0;
+          top.hopVy = 0;
+
+          const outY = Math.max(0.08, top._p60OutY || 0.08);
+          top.group.position.set(top.pos.x, outY, top.pos.y);
+          continue;
+        }
+
+        top.hopY = top._p60AirY || 0;
+        top.hopVy = 0;
+
+        const groundY =
+          game.arena?.heightAt?.(
+            Math.hypot(top.pos.x, top.pos.y)
+          ) ?? 0;
+
+        top.group.position.set(
+          top.pos.x,
+          groundY + (top._p60AirY || 0),
+          top.pos.y
+        );
+      }
+
+      return result;
+    };
+  }
+
+  brawlSystem._pass60Wrapped = true;
+
+  return {
+    destroy() {}
+  };
+}
+
+function installPass59BrawlSkillsAndPolish(game) {
+  const styleId = 'pass59PolishCSS';
+  let style = document.getElementById(styleId);
+
+  if (!style) {
+    style = document.createElement('style');
+    style.id = styleId;
+    document.head.appendChild(style);
+  }
+
+  style.textContent = `
+    .pause-setting-row .switch {
+      width: 44px !important;
+      min-width: 44px !important;
+      max-width: 44px !important;
+      height: 24px !important;
+      min-height: 24px !important;
+      padding: 2px !important;
+      box-sizing: border-box !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: flex-start !important;
+      border-radius: 999px !important;
+      flex: 0 0 44px !important;
+    }
+
+    .pause-setting-row .switch::after {
+      width: 18px !important;
+      height: 18px !important;
+      flex: 0 0 18px !important;
+      border-radius: 50% !important;
+    }
+
+    .pause-setting-row .switch.on::after {
+      transform: translateX(18px) !important;
+    }
+
+    body.brawl-spectating #joystick,
+    body.brawl-spectating #dash,
+    body.device-desktop #joystick,
+    body.device-desktop #dash {
+      display: none !important;
+    }
+
+    @media (max-height: 540px) {
+      body:not(.device-desktop) #joystick {
+        width: 124px !important;
+        height: 124px !important;
+        left: max(26px, calc(env(safe-area-inset-left) + 22px)) !important;
+        bottom: max(26px, calc(env(safe-area-inset-bottom) + 22px)) !important;
+      }
+
+      body:not(.device-desktop) #stick {
+        width: 50px !important;
+        height: 50px !important;
+      }
+
+      body:not(.device-desktop) #dash {
+        width: 84px !important;
+        height: 84px !important;
+        right: max(28px, calc(env(safe-area-inset-right) + 24px)) !important;
+        bottom: max(28px, calc(env(safe-area-inset-bottom) + 24px)) !important;
+      }
+    }
+
+    @media (max-width: 699px) and (min-height: 541px) {
+      body:not(.device-desktop) #joystick {
+        width: 130px !important;
+        height: 130px !important;
+        left: 24px !important;
+        bottom: max(36px, calc(env(safe-area-inset-bottom) + 28px)) !important;
+      }
+
+      body:not(.device-desktop) #stick {
+        width: 52px !important;
+        height: 52px !important;
+      }
+
+      body:not(.device-desktop) #dash {
+        width: 86px !important;
+        height: 86px !important;
+        right: 24px !important;
+        bottom: max(38px, calc(env(safe-area-inset-bottom) + 30px)) !important;
+      }
+    }
+
+    @media (min-width: 700px) and (min-height: 541px) {
+      body:not(.device-desktop) #joystick {
+        width: 144px !important;
+        height: 144px !important;
+        left: 44px !important;
+        bottom: 48px !important;
+      }
+
+      body:not(.device-desktop) #stick {
+        width: 58px !important;
+        height: 58px !important;
+      }
+
+      body:not(.device-desktop) #dash {
+        width: 94px !important;
+        height: 94px !important;
+        right: 44px !important;
+        bottom: 50px !important;
+      }
+    }
+  `;
+
+  const isFineDesktop = () =>
+    window.matchMedia?.('(pointer: fine) and (hover: hover)').matches &&
+    (navigator.maxTouchPoints || 0) === 0;
+
+  const updateDeviceClass = () => {
+    document.body.classList.toggle('device-desktop', isFineDesktop());
+  };
+
+  const onKeyDown = event => {
+    if (
+      event.code === 'KeyW' ||
+      event.code === 'KeyA' ||
+      event.code === 'KeyS' ||
+      event.code === 'KeyD' ||
+      event.code === 'ArrowUp' ||
+      event.code === 'ArrowDown' ||
+      event.code === 'ArrowLeft' ||
+      event.code === 'ArrowRight' ||
+      event.code === 'Space' ||
+      event.code === 'ShiftLeft' ||
+      event.code === 'ShiftRight'
+    ) {
+      document.body.classList.add('device-desktop');
+    }
+  };
+
+  const onTouchStart = () => {
+    document.body.classList.remove('device-desktop');
+  };
+
+  updateDeviceClass();
+  window.addEventListener('keydown', onKeyDown, { passive: true });
+  window.addEventListener('touchstart', onTouchStart, { passive: true });
+
+  const brawlSystem = game.brawlSystem;
+  const originalFixedUpdate = brawlSystem?.fixedUpdate;
+  const originalVisualUpdate = brawlSystem?.visualUpdate;
+
+  const aliveTops = () => [
+    game.player,
+    game.enemy,
+    ...(Array.isArray(brawlSystem?.extraTops) ? brawlSystem.extraTops : [])
+  ].filter(top => top && !top.ringOut);
+
+  const nearestRival = bot => {
+    let nearest = null;
+    let bestDistanceSq = Infinity;
+
+    for (const rival of aliveTops()) {
+      if (rival === bot || !rival.pos || !bot.pos) continue;
+
+      const dx = rival.pos.x - bot.pos.x;
+      const dz = rival.pos.y - bot.pos.y;
+      const distanceSq = dx * dx + dz * dz;
+
+      if (distanceSq < bestDistanceSq) {
+        bestDistanceSq = distanceSq;
+        nearest = rival;
+      }
+    }
+
+    return nearest;
+  };
+
+  const setFlare = (bot, color, intensity) => {
+    if (!bot?.group?.traverse) return;
+
+    bot.group.traverse(object => {
+      if (!object.material) return;
+
+      const materials = Array.isArray(object.material)
+        ? object.material
+        : [object.material];
+
+      for (const material of materials) {
+        if (!material?.emissive) continue;
+        material.emissive.setHex(color);
+        material.emissiveIntensity = intensity;
+      }
+    });
+  };
+
+  const burstToward = (bot, target, impulse) => {
+    if (!bot?.pos || !bot?.vel || !target?.pos) return false;
+
+    const dx = target.pos.x - bot.pos.x;
+    const dz = target.pos.y - bot.pos.y;
+    const length = Math.hypot(dx, dz);
+
+    if (length < 0.0001) return false;
+
+    bot.vel.x += dx / length * impulse;
+    bot.vel.y += dz / length * impulse;
+    return true;
+  };
+
+  const pairKey = (a, b) => {
+    const ai = a._pass59Id || (a._pass59Id = `p59_${Math.random().toString(36).slice(2)}`);
+    const bi = b._pass59Id || (b._pass59Id = `p59_${Math.random().toString(36).slice(2)}`);
+    return ai < bi ? `${ai}|${bi}` : `${bi}|${ai}`;
+  };
+
+  const aerialCooldowns = new Map();
+
+  const updateAerialClashes = (tops, dt) => {
+    for (let i = 0; i < tops.length; i++) {
+      const a = tops[i];
+      if (!a || a.ringOut || !a.pos) continue;
+
+      for (let j = i + 1; j < tops.length; j++) {
+        const b = tops[j];
+        if (!b || b.ringOut || !b.pos) continue;
+
+        const dx = b.pos.x - a.pos.x;
+        const dz = b.pos.y - a.pos.y;
+        const distance = Math.hypot(dx, dz);
+        const radius = (a.r || 0.42) + (b.r || 0.42) + 0.14;
+
+        if (distance > radius) continue;
+
+        const avx = a.vel?.x || 0;
+        const avz = a.vel?.y || 0;
+        const bvx = b.vel?.x || 0;
+        const bvz = b.vel?.y || 0;
+        const relativeSpeed = Math.hypot(avx - bvx, avz - bvz);
+
+        if (!a.dashActive && !b.dashActive && relativeSpeed <= 4.5) continue;
+
+        const key = pairKey(a, b);
+        if ((aerialCooldowns.get(key) || 0) > 0) continue;
+
+        aerialCooldowns.set(key, 0.55);
+        a.hopVy = Math.max(a.hopVy || 0, 6.8);
+        b.hopVy = Math.max(b.hopVy || 0, 6.8);
+
+        const midX = (a.pos.x + b.pos.x) * 0.5;
+        const midZ = (a.pos.y + b.pos.y) * 0.5;
+        const height = Math.max(
+          0.6,
+          Math.max(a.hopY || 0, b.hopY || 0) + 0.35
+        );
+
+        game.clashVFX?.trigger(midX, height, midZ, 1.25);
+      }
+    }
+
+    for (const [key, time] of aerialCooldowns) {
+      const next = time - dt;
+      if (next <= 0) aerialCooldowns.delete(key);
+      else aerialCooldowns.set(key, next);
+    }
+  };
+
+  const updateHopPhysics = (tops, dt) => {
+    for (const top of tops) {
+      if (!top || top.ringOut) continue;
+
+      top.hopY = Math.max(0, Math.min(2.25, top.hopY || 0));
+      top.hopVy = top.hopVy || 0;
+
+      if (top.hopY > 0 || top.hopVy > 0) {
+        top.hopVy -= 10.5 * dt;
+        top.hopY += top.hopVy * dt;
+
+        if (top.hopY <= 0) {
+          top.hopY = 0;
+          top.hopVy = 0;
+        } else if (top.hopY >= 2.25) {
+          top.hopY = 2.25;
+          top.hopVy = Math.min(0, top.hopVy);
+        }
+      }
+    }
+  };
+
+  const runLohaSkill = (bot, dt) => {
+    bot._pass59LohaTimer = (bot._pass59LohaTimer || 0) - dt;
+    if (bot._pass59LohaTimer > 0) return;
+
+    const target = nearestRival(bot);
+    if (!target) return;
+
+    bot._pass59LohaTimer = 2.6;
+    if (!burstToward(bot, target, 8.2)) return;
+
+    bot.dashActive = true;
+    bot.dashActiveTime = 0.30;
+    setFlare(bot, 0xd9480f, 1.8);
+    game.clashVFX?.trigger(bot.pos.x, 0.35, bot.pos.y, 1.05);
+  };
+
+  const runBijliSkill = (bot, dt) => {
+    bot._pass59BijliTimer = (bot._pass59BijliTimer || 0) - dt;
+    bot._pass59BijliLungeDelay = Math.max(
+      0,
+      (bot._pass59BijliLungeDelay || 0) - dt
+    );
+
+    if (bot._pass59BijliLungeDelay > 0) {
+      const target = nearestRival(bot);
+      if (target && burstToward(bot, target, 7.2)) {
+        bot.dashActive = true;
+        bot.dashActiveTime = 0.24;
+        setFlare(bot, 0xffb703, 1.9);
+        game.clashVFX?.trigger(bot.pos.x, 0.35, bot.pos.y, 1.0);
+      }
+      bot._pass59BijliLungeDelay = 0;
+      return;
+    }
+
+    if (bot._pass59BijliTimer > 0) return;
+
+    const target = nearestRival(bot);
+    if (!target) return;
+
+    bot._pass59BijliTimer = 2.0;
+    if (!burstToward(bot, target, 7.2)) return;
+
+    bot.dashActive = true;
+    bot.dashActiveTime = 0.24;
+    setFlare(bot, 0xffb703, 1.9);
+    game.clashVFX?.trigger(bot.pos.x, 0.35, bot.pos.y, 1.0);
+    bot._pass59BijliLungeDelay = 0.22;
+  };
+
+  const runUstadSkill = (bot, dt, tops) => {
+    bot._pass59UstadTimer = (bot._pass59UstadTimer || 0) - dt;
+    bot._pass59UstadCounter = Math.max(
+      0,
+      (bot._pass59UstadCounter || 0) - dt
+    );
+
+    let nearest = null;
+    let nearestDistanceSq = Infinity;
+    let nearbyDashingRival = false;
+
+    for (const rival of tops) {
+      if (rival === bot || !rival.pos || rival.ringOut) continue;
+
+      const dx = rival.pos.x - bot.pos.x;
+      const dz = rival.pos.y - bot.pos.y;
+      const distanceSq = dx * dx + dz * dz;
+
+      if (distanceSq < nearestDistanceSq) {
+        nearestDistanceSq = distanceSq;
+        nearest = rival;
+      }
+
+      if (rival.dashActive && distanceSq <= 2.4 * 2.4) {
+        nearbyDashingRival = true;
+      }
+    }
+
+    if (!nearest) return;
+
+    const counterReady =
+      nearbyDashingRival && bot._pass59UstadCounter <= 0;
+
+    if (bot._pass59UstadTimer > 0 && !counterReady) return;
+
+    if (counterReady) bot._pass59UstadCounter = 1.1;
+    bot._pass59UstadTimer = 2.2;
+
+    const dx = nearest.pos.x - bot.pos.x;
+    const dz = nearest.pos.y - bot.pos.y;
+    const length = Math.hypot(dx, dz);
+    if (length < 0.0001) return;
+
+    const side = bot._pass59UstadSide === -1 ? -1 : 1;
+    bot._pass59UstadSide = -side;
+
+    const nx = dx / length;
+    const nz = dz / length;
+
+    if (bot.vel) {
+      bot.vel.x += -nz * side * 4.8;
+      bot.vel.y += nx * side * 4.8;
+    }
+
+    if (!burstToward(bot, nearest, 9.5)) return;
+
+    bot.dashActive = true;
+    bot.dashActiveTime = 0.32;
+    setFlare(bot, 0xd90429, 2.1);
+    game.clashVFX?.trigger(bot.pos.x, 0.4, bot.pos.y, 1.3);
+    game.sfx?.clack?.(1.15, true);
+  };
+
+  if (
+    brawlSystem &&
+    typeof originalFixedUpdate === 'function' &&
+    !brawlSystem._pass59Wrapped
+  ) {
+    brawlSystem.fixedUpdate = function (...args) {
+      const result = originalFixedUpdate.apply(this, args);
+      const dt = Number.isFinite(args[0]) ? Math.max(0, Math.min(args[0], 0.05)) : 1 / 60;
+
+      if (!this.isBrawl?.() || game.state !== 'playing') {
+        document.body.classList.remove('brawl-spectating');
+        return result;
+      }
+
+      document.body.classList.toggle(
+        'brawl-spectating',
+        !!game.player?.ringOut
+      );
+
+      const tops = [
+        game.player,
+        game.enemy,
+        ...(Array.isArray(this.extraTops) ? this.extraTops : [])
+      ];
+
+      const loha = game.enemy;
+      const bijli = this.extraTops?.[0];
+      const ustad = this.extraTops?.[1];
+
+      if (loha && !loha.ringOut && (loha.knockbackTimer || 0) <= 0) {
+        runLohaSkill(loha, dt);
+      }
+
+      if (bijli && !bijli.ringOut && (bijli.knockbackTimer || 0) <= 0) {
+        runBijliSkill(bijli, dt);
+      }
+
+      if (ustad && !ustad.ringOut && (ustad.knockbackTimer || 0) <= 0) {
+        runUstadSkill(ustad, dt, tops.filter(Boolean));
+      }
+
+      const activeTops = tops.filter(top => top && !top.ringOut);
+      updateAerialClashes(activeTops, dt);
+      updateHopPhysics(activeTops, dt);
+
+      return result;
+    };
+
+    brawlSystem._pass59Wrapped = true;
+  }
+
+  if (
+    brawlSystem &&
+    typeof originalVisualUpdate === 'function' &&
+    !brawlSystem._pass59VisualWrapped
+  ) {
+    brawlSystem.visualUpdate = function (...args) {
+      const result = originalVisualUpdate.apply(this, args);
+
+      if (!this.isBrawl?.()) return result;
+
+      const tops = [
+        game.player,
+        game.enemy,
+        ...(Array.isArray(this.extraTops) ? this.extraTops : [])
+      ];
+
+      for (const top of tops) {
+        if (!top || top.ringOut || !top.group || !top.pos) continue;
+
+        const hopY = top.hopY || 0;
+        if (hopY <= 0.001) continue;
+
+        const groundY =
+          game.arena?.heightAt?.(
+            Math.hypot(top.pos.x, top.pos.y)
+          ) ?? 0;
+
+        top.group.position.y = groundY + hopY;
+      }
+
+      return result;
+    };
+
+    brawlSystem._pass59VisualWrapped = true;
+  }
+
+  const originalShowMenu = game.showMenu;
+  const originalShowChampion = game.showChampion;
+
+  if (typeof originalShowMenu === 'function' && !game._pass59MenuWrapped) {
+    game.showMenu = function (...args) {
+      document.body.classList.remove('brawl-spectating');
+      return originalShowMenu.apply(this, args);
+    };
+    game._pass59MenuWrapped = true;
+  }
+
+  if (
+    typeof originalShowChampion === 'function' &&
+    !game._pass59ChampionWrapped
+  ) {
+    game.showChampion = function (...args) {
+      document.body.classList.remove('brawl-spectating');
+      return originalShowChampion.apply(this, args);
+    };
+    game._pass59ChampionWrapped = true;
+  }
+
+  return {
+    destroy() {
+      style?.remove();
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('touchstart', onTouchStart);
+    }
+  };
+}
+
+function installFinalCardSizingPolish(game) {
+  const styleId = 'finalCardSizingCSS';
+  let style = document.getElementById(styleId);
+
+  if (!style) {
+    style = document.createElement('style');
+    style.id = styleId;
+    document.head.appendChild(style);
+  }
+
+  style.textContent = `
+    @media (max-height: 540px) {
+      #startScreen {
+        padding: 6px 14px 8px !important;
+        justify-content: space-between !important;
+      }
+
+      #startEmblem {
+        padding: 6px 18px !important;
+        max-width: 280px !important;
+        border-radius: 18px !important;
+        margin-top: 2px !important;
+      }
+
+      #startEmblem .emblem-title {
+        font-size: 16px !important;
+        letter-spacing: 2px !important;
+        line-height: 1.1 !important;
+      }
+
+      #startEmblem .gold-divider {
+        margin: 2px 0 !important;
+        font-size: 9px !important;
+      }
+
+      #startEmblem .emblem-subtitle {
+        font-size: 8px !important;
+        letter-spacing: 1.8px !important;
+      }
+
+      #startActions {
+        max-width: 340px !important;
+        gap: 6px !important;
+        margin-bottom: 2px !important;
+      }
+
+      #playMatchBtn {
+        height: 34px !important;
+        min-height: 34px !important;
+        font-size: 12px !important;
+        padding: 4px 16px !important;
+      }
+
+      #startSecondaryActions {
+        gap: 8px !important;
+      }
+
+      #lattusBtn,
+      #howToBtn {
+        height: 30px !important;
+        min-height: 30px !important;
+        font-size: 10px !important;
+        padding: 4px 10px !important;
+      }
+
+      #championScreen {
+        padding: 8px 14px !important;
+        gap: 6px !important;
+        justify-content: center !important;
+      }
+
+      #champBrand {
+        display: none !important;
+      }
+
+      #champLaurel {
+        width: 58px !important;
+        height: 26px !important;
+        margin: 0 auto 2px !important;
+      }
+
+      #champBadge {
+        font-size: 9px !important;
+        padding: 2px 8px !important;
+      }
+
+      #champTitle {
+        font-size: 24px !important;
+        margin: 2px 0 !important;
+        line-height: 1.05 !important;
+      }
+
+      #champStatsCard {
+        max-width: 380px !important;
+        padding: 8px 14px !important;
+        margin: 2px auto !important;
+      }
+
+      #champScore {
+        font-size: 11px !important;
+      }
+
+      #champStatsCard .gold-divider {
+        margin: 4px 0 !important;
+      }
+
+      #champStatsStrip .champ-stat-label {
+        font-size: 8px !important;
+      }
+
+      #champStatsStrip .champ-stat-value {
+        font-size: 13px !important;
+      }
+
+      #pauseCard,
+      #lattusCard,
+      #howToCard {
+        max-width: 380px !important;
+        padding: 10px 14px !important;
+      }
+
+      #pauseTitle {
+        font-size: 20px !important;
+        margin: 2px 0 4px !important;
+      }
+
+      .pause-setting-row {
+        padding: 4px 0 !important;
+        font-size: 11px !important;
+      }
+    }
+
+    @media (min-width: 768px) and (min-height: 541px) {
+      #startEmblem {
+        max-width: 380px !important;
+        padding: 14px 26px !important;
+      }
+
+      #startActions,
+      #champStatsCard,
+      #pauseCard,
+      #lattusCard,
+      #howToCard {
+        max-width: 400px !important;
+      }
+    }
+  `;
+
+  if (
+    typeof game.updateTimer === 'function' &&
+    !game._brawlTimeTracked
+  ) {
+    const originalUpdateTimer = game.updateTimer;
+
+    game.updateTimer = function (dt, ...args) {
+      if (this.brawlSystem?.isBrawl?.()) {
+        if (this.state === 'playing') {
+          this.matchElapsed = (this.matchElapsed || 0) +
+            Math.min(Math.max(dt || 0, 0), 0.05);
+        }
+        return;
+      }
+
+      return originalUpdateTimer.call(this, dt, ...args);
+    };
+
+    game._brawlTimeTracked = true;
+  }
+
+  return {
+    destroy() {
+      if (style?.id === styleId) style.remove();
+    }
+  };
+}
+
+function installBrawlAndVisibilityFixes(game) {
+  const forceTopVisibility = () => {
+    if (game.player?.group) game.player.group.visible = true;
+    if (game.enemy?.group) game.enemy.group.visible = true;
+    if (game.player?.shadow) game.player.shadow.visible = true;
+    if (game.enemy?.shadow) game.enemy.shadow.visible = true;
+    document.body.classList.toggle('mode-brawl', game.gameMode === 'brawl');
+  };
+
+  if (typeof game.resetRound === 'function' && !game._visibilityResetWrapped) {
+    const originalResetRound = game.resetRound;
+    game.resetRound = function (...args) {
+      const result = originalResetRound.apply(this, args);
+      forceTopVisibility();
+      return result;
+    };
+    game._visibilityResetWrapped = true;
+  }
+
+  if (typeof game.showMenu === 'function' && !game._visibilityMenuWrapped) {
+    const originalShowMenu = game.showMenu;
+    game.showMenu = function (...args) {
+      const result = originalShowMenu.apply(this, args);
+      forceTopVisibility();
+      return result;
+    };
+    game._visibilityMenuWrapped = true;
+  }
+
+  if (typeof game.updateTimer === 'function' && !game._brawlTimerWrapped) {
+    const originalUpdateTimer = game.updateTimer;
+    game.updateTimer = function (...args) {
+      if (this.brawlSystem?.isBrawl?.()) return;
+      return originalUpdateTimer.apply(this, args);
+    };
+    game._brawlTimerWrapped = true;
+  }
+
+  if (typeof game.pause === 'function' && !game._brawlPauseWrapped) {
+    const originalPause = game.pause;
+    game.pause = function (...args) {
+      const result = originalPause.apply(this, args);
+      const bar = document.getElementById('brawlSpectateBar');
+      if (bar) {
+        const paused = this.state === 'paused' || this.paused === true;
+        bar.style.display = paused ? 'none' : '';
+      }
+      return result;
+    };
+    game._brawlPauseWrapped = true;
+  }
+
+  const updateUstadBrawlSkill = (bot, target, dt) => {
+    if (
+      !bot ||
+      !target ||
+      bot.ringOut ||
+      target.ringOut ||
+      target.dashActive !== true ||
+      (bot.knockbackTimer || 0) > 0 ||
+      !bot.vel ||
+      !bot.pos
+    ) return false;
+
+    const cooldown = bot._crimsonCounterCooldown || 0;
+    if (cooldown > 0) {
+      bot._crimsonCounterCooldown = Math.max(0, cooldown - dt);
+      return false;
+    }
+
+    const dx = target.pos.x - bot.pos.x;
+    const dz = target.pos.y - bot.pos.y;
+    const length = Math.hypot(dx, dz);
+    if (length < 0.0001) return false;
+
+    const nx = dx / length;
+    const nz = dz / length;
+
+    const side = bot._crimsonDodgeSide === -1 ? -1 : 1;
+    bot._crimsonDodgeSide = -side;
+
+    const perpendicularX = -nz * side;
+    const perpendicularZ = nx * side;
+
+    bot.vel.x += perpendicularX * 4.8 + nx * 7.8;
+    bot.vel.y += perpendicularZ * 4.8 + nz * 7.8;
+    bot._crimsonCounterCooldown = 1.15;
+
+    if (bot.group?.traverse) {
+      bot.group.traverse(object => {
+        const materials = object.material
+          ? (Array.isArray(object.material) ? object.material : [object.material])
+          : [];
+
+        for (const material of materials) {
+          if (!material?.emissive) continue;
+          material.emissive.setHex(0xb81414);
+          material.emissiveIntensity = Math.max(
+            material.emissiveIntensity || 0,
+            1.1
+          );
+        }
+      });
+    }
+
+    game.clashVFX?.trigger(bot.pos.x, 0.3, bot.pos.y, 0.9);
+    return true;
+  };
+
+  game.updateUstadBrawlSkill = updateUstadBrawlSkill;
+
+  const brawlSystem = game.brawlSystem;
+  if (
+    brawlSystem &&
+    typeof brawlSystem.fixedUpdate === 'function' &&
+    !brawlSystem._ustadSkillWrapped
+  ) {
+    const originalFixedUpdate = brawlSystem.fixedUpdate;
+    brawlSystem.fixedUpdate = function (...args) {
+      const result = originalFixedUpdate.apply(this, args);
+
+      if (!this.isBrawl?.()) return result;
+
+      const tops = this.extraTops;
+      const ustad = tops?.[1];
+      if (!ustad || ustad.ringOut) return result;
+
+      const rivals = [
+        game.player,
+        game.enemy,
+        ...(Array.isArray(tops) ? tops.filter(top => top !== ustad) : [])
+      ].filter(top =>
+        top &&
+        top !== ustad &&
+        !top.ringOut &&
+        top.pos &&
+        top.dashActive === true
+      );
+
+      if (!rivals.length) return result;
+
+      let nearest = null;
+      let nearestDistanceSq = Infinity;
+
+      for (const rival of rivals) {
+        const dx = rival.pos.x - ustad.pos.x;
+        const dz = rival.pos.y - ustad.pos.y;
+        const distanceSq = dx * dx + dz * dz;
+        if (distanceSq < nearestDistanceSq) {
+          nearestDistanceSq = distanceSq;
+          nearest = rival;
+        }
+      }
+
+      if (nearest) {
+        const dt = Number.isFinite(args[0]) ? args[0] : 1 / 60;
+        updateUstadBrawlSkill(ustad, nearest, dt);
+      }
+
+      return result;
+    };
+
+    brawlSystem._ustadSkillWrapped = true;
+  }
+
+  forceTopVisibility();
+
+  return {
+    updateUstadBrawlSkill,
+    refreshVisibility: forceTopVisibility
+  };
+}
+
+function createLattuFeelSystem(game) {
+  let hitstopTimer = 0;
+  const gravity = -16;
+
+  function initTop(top) {
+    if (top._feelReady) return;
+    top._feelReady = true;
+    top.hopY = 0;
+    top.hopVy = 0;
+    top.staggerX = 0;
+    top.staggerZ = 0;
+    top._feelPhase = Math.random() * Math.PI * 2;
+    top._feelBaseX = top.tiltGroup.rotation.x;
+    top._feelBaseZ = top.tiltGroup.rotation.z;
+    top._feelBaseY = top.tiltGroup.position.y;
+  }
+
+  function onClash(attacker, defender, strength) {
+    if (!attacker || !defender) return;
+    strength = Math.max(0, Math.min(1, strength || 0));
+
+    if (strength > 0.45) hitstopTimer = 0.045;
+
+    initTop(attacker);
+    initTop(defender);
+
+    const dx = defender.pos.x - attacker.pos.x;
+    const dz = defender.pos.y - attacker.pos.y;
+    const len = Math.hypot(dx, dz) || 1;
+    const power = 0.28 + strength * 0.20;
+    const nx = dx / len;
+    const nz = dz / len;
+
+    attacker.hopVy = 1.8 + strength * 1.1;
+    defender.hopVy = 1.8 + strength * 1.1;
+
+    attacker.staggerX -= nz * power;
+    attacker.staggerZ += nx * power;
+    defender.staggerX += nz * power;
+    defender.staggerZ -= nx * power;
+  }
+
+  function getTimeScale(dt) {
+    if (hitstopTimer <= 0) return 1;
+    hitstopTimer = Math.max(0, hitstopTimer - Math.max(0, dt));
+    return 0;
+  }
+
+  function updateTop(top, dt, elapsed) {
+    if (!top || !top.tiltGroup) return;
+    initTop(top);
+
+    if (!top.ringOut) {
+      if (top.hopY > 0 || top.hopVy > 0) {
+        top.hopVy += gravity * dt;
+        top.hopY += top.hopVy * dt;
+
+        if (top.hopY <= 0) {
+          top.hopY = 0;
+          top.hopVy = 0;
+          game.effects?.burst(top.pos, true);
+        }
+      }
+
+      top.tiltGroup.position.y = top._feelBaseY + top.hopY;
+    }
+
+    const decay = Math.exp(-dt * 2.5);
+    top.staggerX *= decay;
+    top.staggerZ *= decay;
+
+    let wobbleX = 0;
+    let wobbleZ = 0;
+
+    if (top.hp < 38 && !top.toppling) {
+      const t = Math.max(0, Math.min(1, (38 - top.hp) / 38));
+      const amplitude = 0.36 * t * t;
+      const phase = elapsed * 7 + top._feelPhase;
+      wobbleX = Math.cos(phase) * amplitude;
+      wobbleZ = Math.sin(phase) * amplitude;
+    }
+
+    top.tiltGroup.rotation.x = top._feelBaseX + wobbleX + top.staggerX;
+    top.tiltGroup.rotation.z = top._feelBaseZ + wobbleZ + top.staggerZ;
+  }
+
+  function updateTops(dt, elapsed) {
+    if (dt <= 0) return;
+    updateTop(game.player, dt, elapsed);
+    updateTop(game.enemy, dt, elapsed);
+  }
+
+  return { onClash, getTimeScale, updateTops };
+}
+
+// BLOCK 2 (Additive Clash VFX: Expanding Gold-White Shockwave Ring + 22 Stretched Spark Streaks)
+
+function createClashVFX(scene) {
+  const ringMaterial = new THREE.MeshBasicMaterial({
+    color: 0xfff0c2,
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.18, 0.30, 48),
+    ringMaterial
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.visible = false;
+  scene.add(ring);
+
+  const sparkGeometry = new THREE.PlaneGeometry(0.032, 0.34);
+  const sparkMaterial = new THREE.MeshBasicMaterial({
+    color: 0xffe49e,
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+
+  const sparks = [];
+  for (let i = 0; i < 24; i++) {
+    const mesh = new THREE.Mesh(sparkGeometry, sparkMaterial);
+    mesh.visible = false;
+    scene.add(mesh);
+    sparks.push(mesh);
+  }
+
+  const axis = new THREE.Vector3(0, 1, 0);
+  const direction = new THREE.Vector3();
+  const quaternion = new THREE.Quaternion();
+
+  let ringAge = 1;
+  let sparkCursor = 0;
+
+  function trigger(x, y, z, strength) {
+    strength = Math.max(0.1, Math.min(1, strength || 0.5));
+
+    ring.position.set(x, y + 0.035, z);
+    ring.scale.setScalar(0.4);
+    ringMaterial.opacity = 0.95;
+    ringAge = 0;
+    ring.visible = true;
+
+    for (let i = 0; i < 22; i++) {
+      const mesh = sparks[sparkCursor];
+      sparkCursor = (sparkCursor + 1) % 24;
+
+      const angle = Math.random() * Math.PI * 2;
+      const elevation = (Math.random() - 0.5) * 1.25;
+      const horizontal = Math.sqrt(Math.max(0, 1 - elevation * elevation));
+      const speed = (3.5 + Math.random() * 5.5) * strength;
+
+      mesh.position.set(x, y + 0.35, z);
+      mesh._vx = Math.cos(angle) * horizontal * speed;
+      mesh._vy = elevation * speed + 1.2;
+      mesh._vz = Math.sin(angle) * horizontal * speed;
+      mesh._age = 0;
+      mesh._life = 0.22 + Math.random() * 0.12;
+
+      direction.set(mesh._vx, mesh._vy, mesh._vz).normalize();
+      quaternion.setFromUnitVectors(axis, direction);
+      mesh.quaternion.copy(quaternion);
+
+      mesh.material = sparkMaterial;
+      mesh.visible = true;
+      mesh.scale.setScalar(0.8 + strength * 0.5);
+    }
+  }
+
+  function update(dt) {
+    if (!Number.isFinite(dt) || dt <= 0) return;
+    dt = Math.min(dt, 0.05);
+
+    if (ring.visible) {
+      ringAge += dt;
+      const t = Math.min(1, ringAge / 0.24);
+      const eased = 1 - Math.pow(1 - t, 2);
+      const scale = 0.4 + 4.8 * eased;
+      ring.scale.setScalar(scale);
+      ringMaterial.opacity = 0.95 * (1 - t);
+
+      if (t >= 1) ring.visible = false;
+    }
+
+    for (let i = 0; i < 24; i++) {
+      const mesh = sparks[i];
+      if (!mesh.visible) continue;
+
+      mesh._age += dt;
+      const t = mesh._age / mesh._life;
+
+      if (t >= 1) {
+        mesh.visible = false;
+        continue;
+      }
+
+      mesh._vy -= 11 * dt;
+      mesh.position.x += mesh._vx * dt;
+      mesh.position.y += mesh._vy * dt;
+      mesh.position.z += mesh._vz * dt;
+      mesh.material.opacity = (1 - t) * (1 - t);
+    }
+  }
+
+  return { trigger, update };
+}
+
+// BLOCK 1 (Tactile 3D Rasi Pull-to-Launch — RPM Linked, Zero Judge Lockup)
+// BLOCK 2 (Clutch Slow-Mo on KO/Low-Spin + Tapered Glowing Additive Dash Ribbon)
+function createClutchAndRibbonSystem(game) {
+  let clutchTimer = 0, clutchScale = 1, clutchUsed = false;
+  const count = 14, positions = new Float32Array(count * 2 * 3);
+  const indices = [];
+  for (let i = 0; i < count - 1; i++) {
+    const a = i * 2;
+    indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  const material = new THREE.MeshBasicMaterial({
+    color: 0xffcf70, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  const ribbon = new THREE.Mesh(geometry, material);
+  ribbon.frustumCulled = false;
+  game.scene.add(ribbon);
+
+  const trailX = new Float32Array(count);
+  const trailY = new Float32Array(count);
+  const trailZ = new Float32Array(count);
+  let trailLength = 0, fade = 0, sampleTimer = 0;
+
+  function triggerClutch(duration = 0.85) {
+    clutchTimer = Math.max(clutchTimer, duration);
+    clutchScale = Math.min(clutchScale, 0.32);
+  }
+
+  function getClutchScale(dt) {
+    if (game.state === 'playing') {
+      const a = game.player, b = game.enemy;
+      const lethalKO = a.hp <= 0 || b.hp <= 0;
+      if (!clutchUsed && (a.ringOut || a.toppling || b.ringOut || b.toppling || lethalKO)) {
+        clutchUsed = true;
+        triggerClutch(0.85);
+      }
+      if (a.hp > 50 && b.hp > 50 && !a.ringOut && !b.ringOut &&
+          !a.toppling && !b.toppling) clutchUsed = false;
+    }
+    dt = Math.max(0, Math.min(0.05, dt || 0));
+    if (clutchTimer > 0) clutchTimer = Math.max(0, clutchTimer - dt);
+    const target = clutchTimer > 0 ? 0.32 : 1;
+    clutchScale += (target - clutchScale) *
+      (1 - Math.exp(-dt * (target < clutchScale ? 24 : 2.8)));
+    return clutchScale;
+  }
+
+  function updateRibbon(dt) {
+    dt = Math.max(0, Math.min(0.05, dt || 0));
+    const p = game.player;
+    if (p.dashActive && !p.ringOut && !p.toppling) {
+      fade = Math.min(1, fade + dt * 12);
+      sampleTimer += dt;
+      if (trailLength === 0 || sampleTimer >= 0.012) {
+        sampleTimer = 0;
+        if (trailLength < count) trailLength++;
+        for (let i = trailLength - 1; i > 0; i--) {
+          trailX[i] = trailX[i - 1];
+          trailY[i] = trailY[i - 1];
+          trailZ[i] = trailZ[i - 1];
+        }
+        const x = p.pos.x, z = p.pos.y;
+        trailX[0] = x;
+        trailY[0] = game.arena.heightAt(Math.hypot(x, z)) + 0.14;
+        trailZ[0] = z;
+      }
+    } else {
+      fade = Math.max(0, fade - dt * 4.5);
+    }
+
+    material.opacity = fade * 0.82;
+    if (trailLength < 2 || fade <= 0) {
+      geometry.setDrawRange(0, 0);
+      return;
+    }
+
+    for (let i = 0; i < trailLength; i++) {
+      const prev = i === 0 ? 0 : i - 1;
+      const next = i === trailLength - 1 ? i : i + 1;
+      const dx = trailX[prev] - trailX[next];
+      const dz = trailZ[prev] - trailZ[next];
+      const inv = 1 / (Math.hypot(dx, dz) || 1);
+      const nx = -dz * inv, nz = dx * inv;
+      const t = i / (count - 1);
+      const width = 0.26 * (1 - t) + 0.02 * t;
+      const o = i * 6;
+      positions[o] = trailX[i] + nx * width * 0.5;
+      positions[o + 1] = trailY[i];
+      positions[o + 2] = trailZ[i] + nz * width * 0.5;
+      positions[o + 3] = trailX[i] - nx * width * 0.5;
+      positions[o + 4] = trailY[i];
+      positions[o + 5] = trailZ[i] - nz * width * 0.5;
+    }
+
+    geometry.attributes.position.needsUpdate = true;
+    geometry.setDrawRange(0, (trailLength - 1) * 6);
+    geometry.computeBoundingSphere();
+  }
+
+  return { triggerClutch, getClutchScale, updateRibbon };
+}
+
+
+// BLOCK 1: BOSS_ROSTER + makeBossTexture(bossId) + applyBossStyle(top, bossId)
+
+const BOSS_ROSTER = {
+  loha: {
+    name: 'LOHA CHACHA',
+    subtitle: 'Tier 1 · Medium · Heavy Rammer',
+    scale: [1.12, 0.94, 1.12],
+    speed: 3.5,
+    massScale: 1.32,
+    roughness: 0.55,
+    metalness: 0.55,
+    bands: [
+      { y: 0, h: 0.43, color: '#56606d' },
+      { y: 0.43, h: 0.25, color: '#2c3138' },
+      { y: 0.68, h: 0.32, color: '#a65a34' }
+    ],
+    rivets: true,
+    scratches: true
+  },
+  bijli: {
+    name: 'BIJLI STRIKER',
+    subtitle: 'Tier 2 · Hard · High-Speed Spin Grinder',
+    scale: [0.88, 1.10, 0.88],
+    speed: 4.9,
+    massScale: 0.90,
+    roughness: 0.68,
+    metalness: 0.08,
+    bands: [
+      { y: 0, h: 0.16, color: '#4a2c16' },
+      { y: 0.16, h: 0.29, color: '#d9952b' },
+      { y: 0.45, h: 0.09, color: '#4a2c16' },
+      { y: 0.54, h: 0.28, color: '#f0c45b' },
+      { y: 0.82, h: 0.18, color: '#4a2c16' }
+    ],
+    scratches: true
+  },
+  ustad: {
+    name: 'USTAD CHALAK',
+    subtitle: 'Tier 3 · Super Hard · Grandmaster Finisher',
+    scale: [0.98, 1.04, 0.98],
+    speed: 4.75,
+    massScale: 1.05,
+    roughness: 0.64,
+    metalness: 0.08,
+    bands: [
+      { y: 0, h: 0.18, color: '#241f1e' },
+      { y: 0.18, h: 0.035, color: '#c7a24b' },
+      { y: 0.215, h: 0.53, color: '#e8dfd0' },
+      { y: 0.745, h: 0.045, color: '#7a1c1c' },
+      { y: 0.79, h: 0.035, color: '#c7a24b' },
+      { y: 0.825, h: 0.175, color: '#241f1e' }
+    ],
+    scratches: true
+  }
+};
+
+const _bossTextureCache = Object.create(null);
+
+function makeBossTexture(bossId) {
+  if (_bossTextureCache[bossId]) return _bossTextureCache[bossId];
+
+  const boss = BOSS_ROSTER[bossId];
+  if (!boss) return null;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+
+  const ctx = canvas.getContext('2d', { alpha: false });
+  if (!ctx) return null;
+
+  ctx.fillStyle = boss.bands[0].color;
+  ctx.fillRect(0, 0, 256, 256);
+
+  for (const band of boss.bands) {
+    const y = band.y * 256;
+    const h = band.h * 256;
+
+    ctx.fillStyle = band.color;
+    ctx.fillRect(0, y, 256, h);
+
+    const shade = ctx.createLinearGradient(0, y, 0, y + h);
+    shade.addColorStop(0, 'rgba(255,255,255,0.13)');
+    shade.addColorStop(0.18, 'rgba(255,255,255,0.035)');
+    shade.addColorStop(0.55, 'rgba(0,0,0,0.025)');
+    shade.addColorStop(1, 'rgba(0,0,0,0.22)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, y, 256, h);
+
+    ctx.fillStyle = 'rgba(20,15,12,0.24)';
+    ctx.fillRect(0, y, 256, 1);
+    ctx.fillRect(0, y + h - 1, 256, 1);
+  }
+
+  if (boss.rivets) {
+    for (let y = 112; y < 174; y += 18) {
+      for (let x = 16; x < 256; x += 32) {
+        ctx.beginPath();
+        ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = '#171b20';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(x - 0.7, y - 0.8, 1.1, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(190,190,180,0.48)';
+        ctx.fill();
+      }
+    }
+  }
+
+  if (boss.scratches) {
+    let seed = bossId === 'loha' ? 173 : bossId === 'bijli' ? 293 : 419;
+    const random = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+
+    for (let i = 0; i < 105; i++) {
+      const x = random() * 256;
+      const y = random() * 256;
+      const len = 2 + random() * 12;
+      ctx.strokeStyle = random() > 0.5
+        ? 'rgba(20,16,13,0.19)'
+        : 'rgba(235,220,195,0.14)';
+      ctx.lineWidth = 0.5 + random() * 0.8;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + len, y + (random() - 0.5) * 1.8);
+      ctx.stroke();
+    }
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.anisotropy = 2;
+  texture.needsUpdate = true;
+
+  _bossTextureCache[bossId] = texture;
+  return texture;
+}
+
+function applyBossStyle(top, bossId) {
+  const boss = BOSS_ROSTER[bossId];
+  if (!top || !boss || !top.body?.material || !top.tiltGroup) return false;
+
+  const texture = makeBossTexture(bossId);
+  if (!texture) return false;
+
+  const materials = Array.isArray(top.body.material)
+    ? top.body.material
+    : [top.body.material];
+
+  for (const material of materials) {
+    if (!material) continue;
+    material.map = texture;
+    material.color.set('#ffffff');
+    material.roughness = boss.roughness;
+    material.metalness = boss.metalness;
+    material.needsUpdate = true;
+  }
+
+  top.tiltGroup.scale.set(...boss.scale);
+  top.bossId = bossId;
+  top.bossName = boss.name;
+  top.massScale = boss.massScale;
+  top.bossSpeed = boss.speed;
+
+  const enemyName = document.getElementById('enemyName');
+  if (enemyName) enemyName.textContent = boss.name;
+  updateBossHudIcon(bossId);
+
+  return true;
+}
+
+// FIX 3 — Matching 48×48 spinning-top HUD icons.
+function updateBossHudIcon(bossId) {
+  const orb = document.querySelector('.score.right .orb');
+  if (!orb) return;
+
+  const designs = {
+    loha: `
+      <path d="M24 3 16 8 13 15 15 25 19 34 22 42 24 46 26 42 29 34 33 25 35 15 32 8Z" fill="#56606d" stroke="#252a30" stroke-width="1.5"/>
+      <path d="M16 9 Q24 5 32 9 L34 15 Q24 19 14 15Z" fill="#a65a34" stroke="#573522" stroke-width="1"/>
+      <path d="M14 20 Q24 23 34 20 L32 27 Q24 30 16 27Z" fill="#2c3138" stroke="#15191e" stroke-width="1.2"/>
+      <path d="M17 29 Q24 32 31 29 L27 38 24 44 21 38Z" fill="#56606d" stroke="#252a30" stroke-width="1"/>
+      <g fill="#a8afb7"><circle cx="18" cy="23" r="1"/><circle cx="30" cy="23" r="1"/></g>`,
+    bijli: `
+      <path d="M24 3 17 8 16 16 18 26 21 36 23 43 24 46 25 43 27 36 30 26 32 16 31 8Z" fill="#d9952b" stroke="#593b1a" stroke-width="1.4"/>
+      <path d="M17 9 Q24 5 31 9 L32 14 Q24 17 16 14Z" fill="#f0c45b"/>
+      <path d="M16 17 Q24 20 32 17 L31 22 Q24 25 17 22Z" fill="#4a2c16"/>
+      <path d="M18 25 Q24 28 30 25 L28 31 Q24 33 20 31Z" fill="#f0c45b"/>
+      <path d="M20 33 Q24 35 28 33 L25 43 24 46 23 43Z" fill="#4a2c16"/>`,
+    ustad: `
+      <path d="M24 3 16 8 14 16 16 27 20 36 23 43 24 46 25 43 28 36 32 27 34 16 32 8Z" fill="#e8dfd0" stroke="#4b433b" stroke-width="1.4"/>
+      <path d="M16 9 Q24 5 32 9 L33 15 Q24 18 15 15Z" fill="#e8dfd0"/>
+      <path d="M15 18 Q24 21 33 18 L32 22 Q24 25 16 22Z" fill="#c7a24b"/>
+      <path d="M16 23 Q24 26 32 23 L30 29 Q24 32 18 29Z" fill="#7a1c1c"/>
+      <path d="M18 30 Q24 33 30 30 L27 38 24 46 21 38Z" fill="#241f1e"/>
+      <path d="M19 31 Q24 33 29 31" fill="none" stroke="#c7a24b" stroke-width="1"/>`
+  };
+
+  const drawing = designs[bossId];
+  if (!drawing) return;
+
+  orb.innerHTML = `
+    <svg class="hud-avatar-icon" viewBox="0 0 48 48"
+         width="100%" height="100%" aria-hidden="true"
+         style="display:block;transform:rotate(-12deg);overflow:visible">
+      <g stroke-linejoin="round" stroke-linecap="round">
+        ${drawing}
+        <path d="M24 3 24 1" stroke="#aeb4ba" stroke-width="1.2"/>
+      </g>
+    </svg>`;
+}
+
+
+// BLOCK 2: createBossAIController(ai) + applyFairFinisher(game, attacker, defender, isHeavy)
+
+function createBossAIController(ai) {
+  if (!ai || ai._bossControllerInstalled) return ai;
+
+  const originalUpdate = ai.update.bind(ai);
+  ai._bossControllerInstalled = true;
+
+  ai.update = function(player, enemy, dt) {
+    if (!player?.pos || !enemy?.pos || !enemy.bossId) {
+      return originalUpdate(player, enemy, dt);
+    }
+
+    // Never overwrite active knockback.
+    if ((enemy.knockbackTimer || 0) > 0) {
+      return originalUpdate(player, enemy, dt);
+    }
+
+    dt = Math.max(0, Math.min(dt || 0, 0.05));
+
+    const id = enemy.bossId;
+    const ex = enemy.pos.x;
+    const ey = enemy.pos.y;
+    const px = player.pos.x;
+    const py = player.pos.y;
+
+    const radius = Math.hypot(ex, ey) || 0.001;
+    const dx = px - ex;
+    const dy = py - ey;
+    const dist = Math.hypot(dx, dy) || 0.001;
+
+    const toX = dx / dist;
+    const toY = dy / dist;
+    const centerX = -ex / radius;
+    const centerY = -ey / radius;
+
+    const clampSpeed = (x, y, max) => {
+      const length = Math.hypot(x, y);
+      if (length > max) {
+        const scale = max / length;
+        x *= scale;
+        y *= scale;
+      }
+      return [x, y];
+    };
+
+    const setEmissive = (hex, intensity) => {
+      const materials = [];
+      if (enemy.body?.material) {
+        materials.push(
+          ...(Array.isArray(enemy.body.material)
+            ? enemy.body.material
+            : [enemy.body.material])
+        );
+      }
+
+      enemy.tiltGroup?.traverse(obj => {
+        if (!obj.isMesh || !obj.material) return;
+        materials.push(
+          ...(Array.isArray(obj.material) ? obj.material : [obj.material])
+        );
+      });
+
+      for (const mat of materials) {
+        if (!mat?.emissive) continue;
+        mat.emissive.setHex(hex);
+        mat.emissiveIntensity = intensity;
+      }
+    };
+
+    const clearEmissive = () => setEmissive(0x000000, 0);
+
+    enemy._bossClock = (enemy._bossClock || 0) + dt;
+    enemy._bossAttackTimer = Math.max(
+      0,
+      (enemy._bossAttackTimer ?? (
+        id === 'loha' ? 3.4 :
+        id === 'bijli' ? 2.2 : 1.8
+      )) - dt
+    );
+
+    enemy.dashActiveTime = Math.max(0, (enemy.dashActiveTime || 0) - dt);
+    if (enemy.dashActiveTime <= 0) enemy.dashActive = false;
+
+    if (enemy.ringOut || enemy.toppling) return;
+
+    // ---------------------------------------------------------
+    // LOHA CHACHA — Tier 1: Fair 50/50 Smooth Lerp + Iron Bull Charge
+    // ---------------------------------------------------------
+    if (id === 'loha') {
+      enemy.maxSpeed = 3.2;
+      enemy.massScale = 1.32;
+
+      const to = player.pos.clone().sub(enemy.pos);
+      const dist = to.length();
+      if (dist > 0.001) to.multiplyScalar(1 / dist);
+      const perp = new THREE.Vector2(-to.y, to.x);
+      const radius = enemy.pos.length();
+
+      enemy.lohaCooldown = (enemy.lohaCooldown ?? 4.0) - dt;
+      enemy.lohaTelegraph = Math.max(0, enemy.lohaTelegraph ?? 0);
+      enemy.lohaChargeDir ??= new THREE.Vector2();
+
+      if (enemy.lohaTelegraph > 0) {
+        enemy.lohaTelegraph -= dt;
+        enemy.vel.lerp(new THREE.Vector2(), clamp(dt * 5.0, 0, 1));
+        setEmissive(0x66180a, 0.5);
+
+        if (enemy.lohaTelegraph <= 0) {
+          enemy.vel.addScaledVector(enemy.lohaChargeDir, 5.4);
+          enemy.hp = Math.max(0, enemy.hp - 6);
+          enemy.dashActive = true;
+          enemy.dashActiveTime = 0.26;
+          enemy.lohaCooldown = 4.0;
+          clearEmissive();
+        }
+      } else {
+        clearEmissive();
+
+        if (enemy.lohaCooldown <= 0 && dist < 2.8 && enemy.hp > 14) {
+          enemy.lohaChargeDir.copy(to);
+          enemy.lohaTelegraph = 0.55;
+          setEmissive(0x66180a, 0.5);
+        } else {
+          const desired = to.clone().multiplyScalar(0.72)
+            .addScaledVector(perp, 2.1);
+
+          if (radius > 2.4) {
+            desired.addScaledVector(
+              enemy.pos.clone().normalize().negate(),
+              (radius - 2.4) * 3.2
+            );
+          }
+
+          if (desired.length() > 3.2) desired.setLength(3.2);
+          enemy.vel.lerp(desired, clamp(dt * 3.0, 0, 1));
+        }
+      }
+      return;
+    }
+
+    // ---------------------------------------------------------
+    // BIJLI STRIKER — Tier 2: Smooth Orbit + Double-Dash Spin-Grinder
+    // ---------------------------------------------------------
+    if (id === 'bijli') {
+      enemy.maxSpeed = 4.6;
+      enemy.massScale = 0.90;
+
+      const to = player.pos.clone().sub(enemy.pos);
+      const dist = to.length();
+      if (dist > 0.001) to.multiplyScalar(1 / dist);
+      const perp = new THREE.Vector2(-to.y, to.x);
+      const radius = enemy.pos.length();
+
+      enemy.bijliCooldown = (enemy.bijliCooldown ?? 2.4) - dt;
+      enemy.bijliLungeDelay = Math.max(0, enemy.bijliLungeDelay ?? 0);
+      enemy.bijliLungesLeft ??= 0;
+
+      if (enemy.bijliLungesLeft > 0) {
+        enemy.bijliLungeDelay -= dt;
+
+        if (enemy.bijliLungeDelay <= 0) {
+          enemy.vel.addScaledVector(to, 5.8);
+          enemy.hp = Math.max(0, enemy.hp - 3);
+          enemy.dashActive = true;
+          enemy.dashActiveTime = 0.16;
+          enemy.bijliLungesLeft--;
+
+          if (enemy.bijliLungesLeft > 0) {
+            enemy.bijliLungeDelay = 0.38;
+          } else {
+            enemy.bijliCooldown = 2.4;
+            clearEmissive();
+          }
+        }
+      } else if (enemy.bijliCooldown <= 0) {
+        enemy.bijliLungesLeft = 2;
+        enemy.bijliLungeDelay = 0;
+        setEmissive(0x7a4a0a, 0.48);
+      } else {
+        clearEmissive();
+
+        const desired = to.clone().multiplyScalar(0.78)
+          .addScaledVector(perp, 4.6);
+
+        if (radius > 2.55) {
+          desired.addScaledVector(
+            enemy.pos.clone().normalize().negate(),
+            (radius - 2.55) * 3.8
+          );
+        }
+
+        if (desired.length() > 4.6) desired.setLength(4.6);
+        enemy.vel.lerp(desired, clamp(dt * 4.2, 0, 1));
+      }
+      return;
+    }
+
+    // ---------------------------------------------------------
+    // USTAD CHALAK — Tier 3: Original PRO Fighting Style
+    // ---------------------------------------------------------
+    if (id === 'ustad') {
+      enemy.maxSpeed = 4.8;
+      enemy.massScale = 1.05;
+
+      const centerUrgency = Math.max(0, radius - 2.35);
+      const outwardVelocity =
+        enemy.vel.x * (ex / radius) +
+        enemy.vel.y * (ey / radius);
+
+      // Smart center recovery: suppress outward movement.
+      if (radius > 2.35) {
+        const recoveryX = centerX * (7.5 + centerUrgency * 5.5);
+        const recoveryY = centerY * (7.5 + centerUrgency * 5.5);
+
+        const killOutward = Math.max(0, outwardVelocity);
+        const vx = recoveryX - (ex / radius) * killOutward;
+        const vy = recoveryY - (ey / radius) * killOutward;
+
+        const [safeX, safeY] = clampSpeed(vx, vy, 4.8);
+        enemy.vel.set(safeX, safeY);
+        enemy.dashActive = false;
+        clearEmissive();
+        return;
+      }
+
+      // Instant lateral dash dodge.
+      if (player.dashActive) {
+        const dodgeX = -toX * (0.88 * 3.8) + centerX * 2.2;
+        const dodgeY = -toY * (0.88 * 3.8) + centerY * 2.2;
+        const [vx, vy] = clampSpeed(dodgeX, dodgeY, 4.8);
+        const blend = THREE.MathUtils.clamp(dt * 4.8, 0, 1);
+
+        enemy.vel.lerp(new THREE.Vector2(vx, vy), blend);
+        enemy.dashActive = false;
+        clearEmissive();
+        return;
+      }
+
+      // Ustad's active finisher window.
+      enemy.ustadFinisherWindow = Math.max(
+        0,
+        (enemy.ustadFinisherWindow || 0) - dt
+      );
+
+      const edgingOutward = outwardVelocity > 0.9;
+      const canAttack =
+        radius <= 2.35 &&
+        dist < 2.9 &&
+        enemy.hp > 12 &&
+        !edgingOutward;
+
+      if (canAttack && enemy._bossAttackTimer <= 0) {
+        enemy._bossAttackTimer = 1.8;
+
+        setEmissive(0x8a1212, 0.55);
+
+        // Signature PRO counter-strike.
+        enemy.hp = Math.max(0, enemy.hp - 4);
+
+        const strikeX = toX + centerX * 0.22;
+        const strikeY = toY + centerY * 0.22;
+        const strikeLength = Math.hypot(strikeX, strikeY) || 1;
+
+        enemy.vel.add(
+          new THREE.Vector2(
+            (strikeX / strikeLength) * 8.5,
+            (strikeY / strikeLength) * 8.5
+          )
+        );
+
+        const [vx, vy] = clampSpeed(enemy.vel.x, enemy.vel.y, 4.8);
+        enemy.vel.set(vx, vy);
+
+        enemy.dashActive = true;
+        enemy.dashActiveTime = 0.28;
+        enemy.ustadFinisherWindow = 0.36;
+        return;
+      }
+
+      clearEmissive();
+
+      // Aggressive approach + fast orbit.
+      const approachX = toX * (0.78 * 1.28);
+      const approachY = toY * (0.78 * 1.28);
+      const orbitX = -toY * 3.2;
+      const orbitY = toX * 3.2;
+
+      const [vx, vy] = clampSpeed(
+        approachX + orbitX + centerX * 0.35,
+        approachY + orbitY + centerY * 0.35,
+        4.8
+      );
+
+      const blend = THREE.MathUtils.clamp(dt * 4.8, 0, 1);
+      enemy.vel.lerp(new THREE.Vector2(vx, vy), blend);
+      return;
+    }
+
+    return;
+  };
+
+  return ai;
+}
+
+function applyFairFinisher(game, attacker, defender, isHeavy) {
+  if (game._inFinisher) return;
+
+  const isUstadHit =
+    attacker?.bossId === 'ustad' &&
+    attacker.ustadFinisherWindow > 0 &&
+    defender === game.player;
+
+  const isPlayerFinisher =
+    attacker === game.player &&
+    isHeavy &&
+    defender?.hp < 20;
+
+  if (!isUstadHit && !isPlayerFinisher) return;
+
+  game._inFinisher = true;
+  try {
+    if (isUstadHit) attacker.ustadFinisherWindow = 0;
+
+    const physics = game.physics;
+    const previous = physics.finisherEnabled;
+    try {
+      physics.finisherEnabled = true;
+      physics._finisherHit(attacker, defender);
+    } finally {
+      physics.finisherEnabled = previous;
+    }
+
+    game.clutchRibbon?.triggerClutch(0.75);
+
+    const mx = (attacker.pos.x + defender.pos.x) * 0.5;
+    const mz = (attacker.pos.y + defender.pos.y) * 0.5;
+    const my = (game.arena ? game.arena.heightAt(Math.hypot(mx, mz)) : 0) + 0.35;
+    game.clashVFX?.trigger(mx, my, mz, 1);
+  } finally {
+    game._inFinisher = false;
+  }
+}
+
+// BLOCK 3: createModeSelectOverlay(game) — Mode Select + Gauntlet Progression
+
+function createModeSelectOverlay(game) {
+  if (!game || document.getElementById('modeSelectOverlay')) return;
+
+  const style = document.createElement('style');
+  style.textContent = `
+    #modeSelectOverlay {
+      position: fixed; inset: 0; z-index: 1000;
+      display: none; align-items: center; justify-content: center;
+      padding: 16px; background: rgba(12,10,9,.94);
+      color: #d8cbb8; font-family: inherit;
+    }
+    #modeSelectOverlay .mode-panel {
+      width: min(100%, 440px); max-height: 92dvh; overflow: auto;
+      padding: 22px; background: #14110f;
+      border: 1px solid #d8cbb8; border-radius: 3px;
+    }
+    #modeSelectOverlay h2 {
+      margin: 0 0 18px; font-size: 20px; letter-spacing: 2px;
+      font-weight: 700;
+    }
+    #modeSelectOverlay h3 {
+      margin: 18px 0 9px; font-size: 12px; letter-spacing: 1.5px;
+    }
+    #modeSelectOverlay button {
+      display: block; width: 100%; min-height: 48px;
+      margin: 8px 0; padding: 11px 14px;
+      border: 1px solid #756b5e; border-radius: 2px;
+      background: #201b17; color: #d8cbb8;
+      font: inherit; font-size: 13px; font-weight: 700;
+      letter-spacing: .8px; text-align: left;
+      touch-action: manipulation;
+    }
+    #modeSelectOverlay button:active { background: #302820; }
+    #modeSelectOverlay button:disabled {
+      opacity: .42; border-style: dashed;
+    }
+    #modeSelectOverlay .mode-note {
+      margin-top: 12px; font-size: 11px; opacity: .68;
+      line-height: 1.5;
+    }
+    #bossIntroBanner {
+      position: fixed; z-index: 1100; top: 14%;
+      left: 50%; transform: translateX(-50%);
+      width: min(88%, 420px); padding: 13px 16px;
+      text-align: center; pointer-events: none;
+      background: #14110f; color: #d8cbb8;
+      border: 1px solid #d8cbb8; border-radius: 2px;
+      display: none;
+    }
+    #bossIntroBanner strong {
+      display: block; font-size: 16px; letter-spacing: 1.5px;
+    }
+    #bossIntroBanner span {
+      display: block; margin-top: 4px; font-size: 11px;
+      opacity: .72; letter-spacing: .7px;
+    }
+  `;
+  document.head.appendChild(style);
+
+  const overlay = document.createElement('div');
+  overlay.id = 'modeSelectOverlay';
+  overlay.innerHTML = `
+    <div class="mode-panel">
+      <h2>SELECT MATCH</h2>
+      <h3>1V1 DUEL</h3>
+      <div id="duelBossButtons"></div>
+      <h3>3-BOSS GAUNTLET</h3>
+      <button id="startGauntlet">START GAUNTLET · 3 BOSSES</button>
+      <h3>MODE C · COMING NEXT</h3>
+      <button disabled>AKHADA BRAWL · COMING NEXT</button>
+      <button id="closeModeSelect">BACK</button>
+      <div class="mode-note">Choose your opponent or challenge all three bosses in sequence.</div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+
+  const banner = document.createElement('div');
+  banner.id = 'bossIntroBanner';
+  banner.innerHTML = '<strong></strong><span></span>';
+  document.body.appendChild(banner);
+
+  const bossButtons = overlay.querySelector('#duelBossButtons');
+
+  for (const id of ['loha', 'bijli', 'ustad']) {
+    const boss = BOSS_ROSTER[id];
+    const button = document.createElement('button');
+    button.textContent = `${boss.name} · ${boss.subtitle}`;
+    button.addEventListener('click', () => {
+      game.gameMode = 'duel';
+      game.gauntletIndex = 0;
+      game.currentBossId = id;
+      applyBossStyle(game.enemy, id);
+      overlay.style.display = 'none';
+      game.startMatch?.();
+    });
+    bossButtons.appendChild(button);
+  }
+
+  let bannerTimer = null;
+
+  game.showBossBanner = function(name, subtitle) {
+    banner.querySelector('strong').textContent = name;
+    banner.querySelector('span').textContent = subtitle || '';
+    banner.style.display = 'block';
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => {
+      banner.style.display = 'none';
+    }, 1600);
+  };
+
+  function startGauntletBoss(index) {
+    const id = ['loha', 'bijli', 'ustad'][index];
+    if (!id) return;
+
+    game.gauntletIndex = index;
+    game.currentBossId = id;
+    applyBossStyle(game.enemy, id);
+    game.showBossBanner(BOSS_ROSTER[id].name, BOSS_ROSTER[id].subtitle);
+    game.startMatch?.();
+  }
+
+  game.onMatchWin = function() {
+    if (game.gameMode !== 'gauntlet') return false;
+
+    const next = (game.gauntletIndex || 0) + 1;
+    if (next < 3) {
+      startGauntletBoss(next);
+      return true;
+    } else {
+      game.gauntletIndex = 3;
+      game.showBossBanner('GAUNTLET VICTORY', 'ALL THREE BOSSES DEFEATED');
+      return false;
+    }
+  };
+
+  overlay.querySelector('#startGauntlet').addEventListener('click', () => {
+    game.gameMode = 'gauntlet';
+    game.gauntletIndex = 0;
+    overlay.style.display = 'none';
+    startGauntletBoss(0);
+  });
+
+  overlay.querySelector('#closeModeSelect').addEventListener('click', () => {
+    overlay.style.display = 'none';
+  });
+
+  overlay.addEventListener('click', e => {
+    if (e.target === overlay) overlay.style.display = 'none';
+  });
+
+  game.openModeSelect = () => {
+    overlay.style.display = 'flex';
+  };
+}
+
+
+// MODE C — AKHADA BRAWL (4-Top Free-For-All)
+function createAkhadaBrawlSystem(game) {
+  const extraTops = [];
+  const pairCooldowns = new Map();
+  let aerialCamBoost = 0;
+  const cameraBaseY = game.camera?.position.y ?? 0;
+
+  const bots = () => [game.enemy, ...extraTops].filter(Boolean);
+  const allTops = () => [game.player, ...bots()].filter(Boolean);
+  const active = top => !!top && !top.ringOut;
+  const isBrawl = () => game.gameMode === 'brawl';
+  const isPlaying = () => game.state === 'playing';
+
+  const overlay = document.querySelector('#modeSelectOverlay');
+  const scoreCards = [...document.querySelectorAll('.score')];
+  let pill = document.querySelector('#brawlRivalsPill');
+  let spectateBar = document.querySelector('#brawlSpectateBar');
+
+  const removeWarning = () => {
+    const warning = game.arena?.warning;
+    if (!warning) return;
+
+    warning.visible = false;
+
+    const materials = Array.isArray(warning.material)
+      ? warning.material
+      : warning.material ? [warning.material] : [];
+
+    for (const material of materials) {
+      if ('opacity' in material) material.opacity = 0;
+      if ('transparent' in material) material.transparent = true;
+    }
+
+    if (warning.parent) warning.parent.remove(warning);
+    else game.scene?.remove(warning);
+  };
+
+  removeWarning();
+
+  const makeButton = (label, onClick) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.style.cssText = [
+      'border:1px solid rgba(255,255,255,.22)',
+      'border-radius:999px',
+      'padding:7px 13px',
+      'background:rgba(255,255,255,.12)',
+      'color:#fff',
+      'font:700 11px system-ui,sans-serif',
+      'letter-spacing:.5px',
+      'cursor:pointer'
+    ].join(';');
+    button.addEventListener('click', onClick);
+    return button;
+  };
+
+  if (!pill) {
+    const parent = document.querySelector('.score.right')?.parentElement;
+    if (parent) {
+      pill = document.createElement('div');
+      pill.id = 'brawlRivalsPill';
+      parent.appendChild(pill);
+    }
+  }
+
+  if (pill) {
+    pill.style.cssText = [
+      'display:none',
+      'padding:6px 12px',
+      'border-radius:999px',
+      'background:rgba(20,13,10,.78)',
+      'border:1px solid rgba(210,160,95,.4)',
+      'color:#f5d5a6',
+      'font:700 11px system-ui,sans-serif',
+      'letter-spacing:.7px',
+      'text-align:center',
+      'pointer-events:none'
+    ].join(';');
+  }
+
+  if (!spectateBar) {
+    spectateBar = document.createElement('div');
+    spectateBar.id = 'brawlSpectateBar';
+    spectateBar.style.cssText = [
+      'position:fixed',
+      'bottom:24px',
+      'left:50%',
+      'transform:translateX(-50%)',
+      'z-index:60',
+      'display:none',
+      'gap:10px',
+      'align-items:center',
+      'padding:9px 12px',
+      'border:1px solid rgba(255,255,255,.16)',
+      'border-radius:999px',
+      'background:rgba(13,12,11,.88)',
+      'box-shadow:0 5px 22px rgba(0,0,0,.35)',
+      'backdrop-filter:blur(8px)',
+      'white-space:nowrap'
+    ].join(';');
+
+    const label = document.createElement('span');
+    label.textContent = 'KNOCKED OUT · SPECTATING';
+    label.style.cssText = 'color:#f0d4ae;font:700 10px system-ui,sans-serif;letter-spacing:.55px';
+
+    spectateBar.append(
+      label,
+      makeButton('REMATCH', () => {
+        spectateBar.style.display = 'none';
+        game.startMatch();
+      }),
+      makeButton('MENU', () => {
+        spectateBar.style.display = 'none';
+        game.showMenu();
+      })
+    );
+
+    document.body.appendChild(spectateBar);
+  }
+
+  const setScoresVisible = visible => {
+    scoreCards.forEach(el => {
+      el.style.display = visible ? '' : 'none';
+    });
+  };
+
+  const updatePill = () => {
+    if (!pill) return;
+    pill.textContent = `RING-OUT BRAWL · IN RING: ${allTops().filter(active).length}`;
+    pill.style.display = isBrawl() ? '' : 'none';
+  };
+
+  const ensureExtras = () => {
+    if (extraTops.length) return;
+
+    const bijli = new Top(game.scene, 'enemy', 0, -1.45);
+    const ustad = new Top(game.scene, 'enemy', 0, 1.45);
+
+    bijli.arena = game.arena;
+    ustad.arena = game.arena;
+    bijli.bossId = 'bijli';
+    ustad.bossId = 'ustad';
+
+    applyBossStyle(bijli, 'bijli');
+    applyBossStyle(ustad, 'ustad');
+
+    extraTops.push(bijli, ustad);
+  };
+
+  const setBotGlow = (top, hex, intensity) => {
+    const material = top?.body?.material;
+    if (!material) return;
+
+    for (const mat of Array.isArray(material) ? material : [material]) {
+      if (!mat?.emissive) continue;
+      mat.emissive.setHex(hex);
+      mat.emissiveIntensity = intensity;
+    }
+  };
+
+  const resetTop = (top, x, z) => {
+    if (!top) return;
+
+    top.pos.set(x, z);
+    top.vel?.set(0, 0);
+    top.hp = 100;
+    top.rpm = 3000;
+    top.spin = 3000;
+    top.ringOut = false;
+    top.ringOutVel = null;
+    top.toppling = false;
+    top.dropTime = 0;
+    top.toppleTime = 0;
+    top.hopY = 0;
+    top.hopVy = 0;
+    top.dashActive = false;
+    top.dashActiveTime = 0;
+    top.knockbackTimer = 0;
+
+    top.brawlSkillTimer = 0;
+    top.brawlChargeTimer = 0;
+    top.brawlSkillPhase = 'ready';
+    top.brawlLungeTimer = 0;
+    top.brawlTarget = null;
+
+    if (top.group) {
+      top.group.position.set(x, 0, z);
+      top.group.visible = true;
+    }
+
+    if (top.tiltGroup) {
+      top.tiltGroup.rotation.set(0, 0, 0);
+    }
+
+    if (top.shadow) top.shadow.visible = true;
+    setBotGlow(top, 0x000000, 0);
+  };
+
+  const onResetRound = () => {
+    removeWarning();
+    pairCooldowns.clear();
+    aerialCamBoost = 0;
+
+    if (spectateBar) spectateBar.style.display = 'none';
+
+    if (!isBrawl()) {
+      extraTops.forEach(top => {
+        if (top.group) top.group.visible = false;
+        if (top.shadow) top.shadow.visible = false;
+      });
+      if (pill) pill.style.display = 'none';
+      setScoresVisible(true);
+      return;
+    }
+
+    ensureExtras();
+
+    applyBossStyle(game.enemy, 'loha');
+    applyBossStyle(extraTops[0], 'bijli');
+    applyBossStyle(extraTops[1], 'ustad');
+
+    resetTop(game.player, -1.45, 0);
+    resetTop(game.enemy, 1.45, 0);
+    resetTop(extraTops[0], 0, -1.45);
+    resetTop(extraTops[1], 0, 1.45);
+
+    game.player.dashCharges = 3;
+    setScoresVisible(false);
+    updatePill();
+  };
+
+  const nearestRival = bot => {
+    let nearest = null;
+    let bestDistance = Infinity;
+
+    for (const rival of allTops()) {
+      if (rival === bot || !active(rival)) continue;
+
+      const distance = bot.pos.distanceToSquared(rival.pos);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        nearest = rival;
+      }
+    }
+
+    return nearest;
+  };
+
+  const fireImpulse = (bot, target, strength, dashTime) => {
+    if (!active(bot) || !active(target)) return;
+
+    const dx = target.pos.x - bot.pos.x;
+    const dz = target.pos.y - bot.pos.y;
+    const length = Math.hypot(dx, dz) || 1;
+
+    bot.vel.x += dx / length * strength;
+    bot.vel.y += dz / length * strength;
+    bot.dashActive = true;
+    bot.dashActiveTime = dashTime;
+  };
+
+  const updateBotAI = (bot, dt) => {
+    if ((bot.knockbackTimer || 0) > 0) return;
+    if (!active(bot)) return;
+
+    const target = nearestRival(bot);
+    if (!target) return;
+
+    bot.brawlTarget = target;
+
+    const dx = target.pos.x - bot.pos.x;
+    const dz = target.pos.y - bot.pos.y;
+    const distance = Math.hypot(dx, dz) || 1;
+    const dirX = dx / distance;
+    const dirZ = dz / distance;
+
+    const side = bot === extraTops[0] ? -1 : 1;
+    const flankX = -dirZ * 0.35 * side;
+    const flankZ = dirX * 0.35 * side;
+
+    const radius = Math.hypot(bot.pos.x, bot.pos.y);
+    const rimPull = radius > 2.8 ? (radius - 2.8) * 1.8 : 0;
+
+    let chaseSpeed = 3.8;
+    let cooldown = 1.8;
+    let chargeDuration = 0.25;
+    let chargeHex = 0x8a220a;
+    let impulse = 6.5;
+    let dashTime = 0.28;
+
+    if (bot.bossId === 'bijli') {
+      chaseSpeed = 4.8;
+      cooldown = 1.3;
+      chargeDuration = 0.18;
+      chargeHex = 0x9a5a0a;
+      impulse = 6.2;
+      dashTime = 0.20;
+    } else if (bot.bossId === 'ustad') {
+      chaseSpeed = 4.6;
+      cooldown = 1.5;
+      chargeDuration = 0.22;
+      chargeHex = 0x991414;
+      impulse = 7.2;
+      dashTime = 0.26;
+    }
+
+    const rimX = radius > 2.8 ? bot.pos.x / radius * rimPull : 0;
+    const rimZ = radius > 2.8 ? bot.pos.y / radius * rimPull : 0;
+    const desiredX = dirX * chaseSpeed + flankX - rimX;
+    const desiredZ = dirZ * chaseSpeed + flankZ - rimZ;
+
+    bot.vel.x += (desiredX - bot.vel.x) * Math.min(1, dt * 3.5);
+    bot.vel.y += (desiredZ - bot.vel.y) * Math.min(1, dt * 3.5);
+
+    bot.brawlSkillTimer = (bot.brawlSkillTimer || 0) - dt;
+
+    if (bot.brawlSkillPhase === 'charging') {
+      bot.brawlChargeTimer -= dt;
+      setBotGlow(bot, chargeHex, 1.6);
+
+      if (bot.brawlChargeTimer <= 0) {
+        bot.brawlSkillPhase = 'ready';
+        bot.brawlSkillTimer = cooldown;
+
+        if (bot.bossId === 'bijli') {
+          fireImpulse(bot, target, 6.2, 0.20);
+          bot.brawlSkillPhase = 'double-lunge';
+          bot.brawlLungeTimer = 0.22;
+        } else {
+          fireImpulse(bot, target, impulse, dashTime);
+        }
+      }
+      return;
+    }
+
+    if (bot.brawlSkillPhase === 'double-lunge') {
+      bot.brawlLungeTimer -= dt;
+      if (bot.brawlLungeTimer <= 0) {
+        const nextTarget = active(bot.brawlTarget) ? bot.brawlTarget : nearestRival(bot);
+        if (nextTarget) fireImpulse(bot, nextTarget, 6.2, 0.20);
+        bot.brawlSkillPhase = 'ready';
+      }
+      return;
+    }
+
+    setBotGlow(bot, 0x000000, 0);
+
+    if (bot.brawlSkillTimer <= 0) {
+      bot.brawlSkillPhase = 'charging';
+      bot.brawlChargeTimer = chargeDuration;
+      setBotGlow(bot, chargeHex, 1.6);
+    }
+  };
+
+  const captureRingOut = top => {
+    if (top.ringOutVel) return;
+
+    const velocity = top.vel?.clone?.() || new THREE.Vector2();
+    const speed = velocity.length();
+
+    let outwardX = top.pos.x;
+    let outwardZ = top.pos.y;
+    let outwardLength = Math.hypot(outwardX, outwardZ);
+
+    if (outwardLength < 0.001) {
+      outwardX = velocity.x;
+      outwardZ = velocity.y;
+      outwardLength = Math.hypot(outwardX, outwardZ);
+    }
+
+    if (outwardLength < 0.001) {
+      outwardX = 1;
+      outwardZ = 0;
+      outwardLength = 1;
+    }
+
+    outwardX /= outwardLength;
+    outwardZ /= outwardLength;
+
+    let directionX = velocity.x;
+    let directionZ = velocity.y;
+    const velocityLength = Math.hypot(directionX, directionZ);
+
+    if (velocityLength < 0.001) {
+      directionX = outwardX;
+      directionZ = outwardZ;
+    } else {
+      directionX /= velocityLength;
+      directionZ /= velocityLength;
+
+      if (directionX * outwardX + directionZ * outwardZ < 0.15) {
+        directionX = outwardX;
+        directionZ = outwardZ;
+      }
+    }
+
+    const launchSpeed = THREE.MathUtils.clamp(speed, 2.2, 11.5);
+    top.ringOutVel = new THREE.Vector2(
+      directionX * launchSpeed,
+      directionZ * launchSpeed
+    );
+    top.dropTime = 0;
+    if (top.shadow) top.shadow.visible = false;
+  };
+
+  const boostDashCollision = (a, b) => {
+    const dx = b.pos.x - a.pos.x;
+    const dz = b.pos.y - a.pos.y;
+    const distance = Math.hypot(dx, dz) || 1;
+    const nx = dx / distance;
+    const nz = dz / distance;
+
+    if (a.dashActive) {
+      b.vel.x += nx * 5.5;
+      b.vel.y += nz * 5.5;
+      b.knockbackTimer = 0.48;
+    }
+
+    if (b.dashActive) {
+      a.vel.x -= nx * 5.5;
+      a.vel.y -= nz * 5.5;
+      a.knockbackTimer = 0.48;
+    }
+  };
+
+  const triggerAerialClash = (a, b) => {
+    a.hopVy = Math.max(a.hopVy || 0, 4.0);
+    b.hopVy = Math.max(b.hopVy || 0, 4.0);
+
+    const height = Math.min(1.65, Math.max(a.hopY || 0, b.hopY || 0) + 0.18);
+
+    game.clashVFX?.trigger(
+      (a.pos.x + b.pos.x) * 0.5,
+      height,
+      (a.pos.y + b.pos.y) * 0.5,
+      0.85
+    );
+  };
+
+  const fixedUpdate = dt => {
+    if (!isBrawl() || !isPlaying()) return;
+
+    removeWarning();
+    ensureExtras();
+
+    for (const [key, remaining] of pairCooldowns) {
+      const next = remaining - dt;
+      if (next <= 0) pairCooldowns.delete(key);
+      else pairCooldowns.set(key, next);
+    }
+
+    const tops = allTops();
+
+    for (const top of tops) {
+      if (top.ringOut) {
+        captureRingOut(top);
+        top.dropTime = (top.dropTime || 0) + dt;
+
+        if (top.dropTime < 1.35 && top.ringOutVel) {
+          top.pos.addScaledVector(top.ringOutVel, dt);
+          top.ringOutVel.multiplyScalar(Math.exp(-1.4 * dt));
+          top.rpm = Math.max(200, (top.rpm || 3000) * (1 - dt * 1.4));
+        }
+
+        if (top.shadow) top.shadow.visible = false;
+        continue;
+      }
+
+      top.hp = Math.max(top.hp, 85);
+      top.rpm = 3000;
+      top.spin = 3000;
+      top.toppling = false;
+
+      if ((top.knockbackTimer || 0) > 0) {
+        top.knockbackTimer = Math.max(0, top.knockbackTimer - dt);
+      }
+
+      if ((top.hopVy || 0) !== 0 || (top.hopY || 0) > 0) {
+        top.hopY = Math.max(0, Math.min(1.65, (top.hopY || 0) + top.hopVy * dt));
+        top.hopVy = (top.hopVy || 0) - 9.8 * dt;
+
+        if (top.hopY <= 0) {
+          top.hopY = 0;
+          top.hopVy = 0;
+        }
+      }
+    }
+
+    game.player.dashCharges = 3;
+
+    for (const bot of bots()) updateBotAI(bot, dt);
+
+    for (const top of extraTops) {
+      if (!top.ringOut) {
+        game.physics._updateTop(top, dt * 0.5);
+        game.physics._updateTop(top, dt * 0.5);
+      }
+    }
+
+    for (let i = 0; i < tops.length; i++) {
+      for (let j = i + 1; j < tops.length; j++) {
+        const a = tops[i];
+        const b = tops[j];
+        if (!active(a) || !active(b)) continue;
+
+        const radiusA = a.r ?? a.radius ?? 0;
+        const radiusB = b.r ?? b.radius ?? 0;
+        const dx = b.pos.x - a.pos.x;
+        const dz = b.pos.y - a.pos.y;
+        const distance = Math.hypot(dx, dz);
+
+        if (distance > radiusA + radiusB + 0.08) continue;
+
+        const key = `${i}-${j}`;
+        if ((pairCooldowns.get(key) || 0) > 0) continue;
+
+        pairCooldowns.set(key, 0.22);
+
+        const relativeSpeed = Math.hypot(
+          (a.vel?.x || 0) - (b.vel?.x || 0),
+          (a.vel?.y || 0) - (b.vel?.y || 0)
+        );
+        const aerialClash = (a.dashActive && b.dashActive) || relativeSpeed > 5.8;
+
+        if (!(i === 0 && j === 1)) {
+          game.physics.hitCooldown = 0;
+
+          if (i > 0) {
+            const savedOnHit = game.physics.onHit;
+            try {
+              game.physics.onHit = null;
+              game.physics._collide(a, b);
+            } finally {
+              game.physics.onHit = savedOnHit;
+            }
+          } else {
+            game.physics._collide(a, b);
+          }
+        }
+
+        boostDashCollision(a, b);
+
+        if (aerialClash) {
+          triggerAerialClash(a, b);
+        } else {
+          game.clashVFX?.trigger(
+            (a.pos.x + b.pos.x) * 0.5,
+            Math.min(0.85, Math.max(a.hopY || 0, b.hopY || 0)) + 0.18,
+            (a.pos.y + b.pos.y) * 0.5,
+            0.85
+          );
+        }
+      }
+    }
+
+    for (const top of tops) {
+      if (top.ringOut && top.dropTime > 1.35) {
+        if (top.group) top.group.visible = false;
+        if (top.shadow) top.shadow.visible = false;
+      }
+    }
+
+    const alive = tops.filter(active);
+    const aliveCount = alive.length;
+    const activeBots = bots().filter(active);
+
+    updatePill();
+
+    if (game.player.ringOut && activeBots.length >= 2) {
+      if (spectateBar) spectateBar.style.display = 'flex';
+    } else if (spectateBar) {
+      spectateBar.style.display = 'none';
+    }
+
+    if (aliveCount <= 1) {
+      if (spectateBar) spectateBar.style.display = 'none';
+
+      if (active(game.player)) {
+        game.showChampion(true);
+      } else {
+        const lastRingOut = tops
+          .filter(top => top.ringOut)
+          .reduce((latest, top) => Math.max(latest, top.dropTime || 0), 0);
+
+        if (lastRingOut >= 0.45) game.showChampion(false);
+      }
+    }
+  };
+
+  const visualUpdate = (dt, elapsed) => {
+    removeWarning();
+    if (!isBrawl()) return;
+
+    for (const top of extraTops) {
+      if (top.group?.visible) top.updateVisual?.(dt, elapsed);
+    }
+
+    const tops = allTops();
+    let highestHop = 0;
+
+    for (const top of tops) {
+      top.hopY = Math.min(top.hopY || 0, 1.65);
+      highestHop = Math.max(highestHop, active(top) ? top.hopY : 0);
+
+      const tilt = top.tiltGroup;
+      if (!tilt) continue;
+
+      if (top.ringOut) {
+        const t = top.dropTime || 0;
+        const progress = Math.min(1, t * 2.2);
+        const wobble = Math.sin(t * 31) * 0.16 * (1 - Math.min(1, t / 1.35));
+        const tip = Math.min(1.45, progress * 1.45);
+
+        tilt.rotation.z = Math.sin(t * 24) * 0.22 + wobble + tip;
+        tilt.rotation.x = Math.cos(t * 27) * 0.18 - tip * 0.72;
+
+        const floor = game.arena?.heightAt?.(Math.hypot(top.pos.x, top.pos.y)) ?? 0;
+        const arc = Math.sin(progress * Math.PI) * 0.42 - t * t * 5.2;
+
+        tilt.position.set(top.pos.x, floor + arc, top.pos.y);
+
+        if (t > 1.35) {
+          if (top.group) top.group.visible = false;
+          if (top.shadow) top.shadow.visible = false;
+        }
+      } else {
+        if (extraTops.includes(top) && top.hopY > 0) {
+          tilt.position.y += top.hopY;
+        }
+        if ((top.knockbackTimer || 0) > 0) {
+          const shake = Math.min(1, top.knockbackTimer / 0.48);
+          tilt.rotation.z = Math.sin((elapsed || 0) * 38) * 0.12 * shake;
+          tilt.rotation.x = Math.cos((elapsed || 0) * 34) * 0.10 * shake;
+        } else {
+          tilt.rotation.z *= 0.82;
+          tilt.rotation.x *= 0.82;
+        }
+      }
+    }
+
+
+  };
+
+  const hideAll = () => {
+    extraTops.forEach(top => {
+      if (top.group) top.group.visible = false;
+      if (top.shadow) top.shadow.visible = false;
+    });
+
+    pairCooldowns.clear();
+    aerialCamBoost = 0;
+
+    if (pill) pill.style.display = 'none';
+    if (spectateBar) spectateBar.style.display = 'none';
+    setScoresVisible(true);
+    removeWarning();
+  };
+
+  if (overlay) {
+    const buttons = [...overlay.querySelectorAll('button')];
+    const brawlButton = buttons.find(button => /AKHADA BRAWL/i.test(button.textContent));
+
+    if (brawlButton) {
+      brawlButton.textContent = 'AKHADA BRAWL · PURE RING-OUT (4 TOPS)';
+      brawlButton.disabled = false;
+      brawlButton.addEventListener('click', () => {
+        game.gameMode = 'brawl';
+        overlay.style.display = 'none';
+        game.startMatch();
+      });
+    }
+
+    overlay.querySelectorAll('*').forEach(element => {
+      if (element.children.length === 0 && /COMING NEXT/i.test(element.textContent || '')) {
+        element.remove();
+      }
+    });
+  }
+
+  return {
+    onResetRound,
+    fixedUpdate,
+    visualUpdate,
+    hideAll,
+    isBrawl,
+    extraTops
+  };
+}
+
 class Game {
   constructor() {
     this.scene = new THREE.Scene();
@@ -4327,6 +8489,27 @@ class Game {
     this.player = new Top(this.scene, 'player', -1.15, 0);
     this.enemy = new Top(this.scene, 'enemy', 1.15, 0);
     this._tops.push(this.player, this.enemy);
+    applyStageLighting(this);
+    applySeriousTopMaterials(this.player.group, this.enemy.group);
+    this.visualPolish = applyVisualPolishPass(this);
+    this.dynamicCamera = createDynamicCamera(this);
+    this.feelSystem = createLattuFeelSystem(this);
+    this.clashVFX = createClashVFX(this.scene);
+    this.clutchRibbon = createClutchAndRibbonSystem(this);
+    createBossAIController(this.ai);
+    applyBossStyle(this.enemy, 'loha');
+    createModeSelectOverlay(this);
+    this.brawlSystem = createAkhadaBrawlSystem(this);
+    this.responsiveUI = installResponsiveProductionUI(this);
+    this.brawlFixes = installBrawlAndVisibilityFixes(this);
+    this.cardSizingPolish = installFinalCardSizingPolish(this);
+    this.pass59Polish = installPass59BrawlSkillsAndPolish(this);
+    this.pass60Physics = installPass60FinalFeelAndPhysics(this);
+    this.pass61Final = installPass61AerialSyncAndCleanScreens(this);
+    this.pass62Grounded = installPass62GroundedRealismFix(this);
+    this.pass63EndAndClash = installPass63EndScreenAndDashClashFix(this);
+    this.pass64BrawlStats = installPass64BrawlEndStatsFix(this);
+    this.pass65Textures = installPass65PhotorealTexturesAndAdaptiveFPS(this);
     window.setLattuBootProgress?.(65);
     // removed external texture: initLattuAtlas(this.arena, this.player, this.enemy);
     // removed external texture: applyPitFloorTexture(this.arena, './pit_floor.webp');
@@ -4336,6 +8519,15 @@ class Game {
       this.effects,
       (attacker, defender, damage) => {
         this.shake = Math.min(0.22, this.shake + 0.035 + damage * 0.0015);
+        this.dynamicCamera?.onImpact(Math.min(1, 0.38 + damage * 0.025));
+        const clashStrength = Math.min(1, 0.38 + damage * 0.025);
+        this.feelSystem?.onClash(attacker, defender, clashStrength);
+        if (attacker && defender) {
+          const mx = (attacker.pos.x + defender.pos.x) * 0.5;
+          const mz = (attacker.pos.y + defender.pos.y) * 0.5;
+          const my = this.arena ? this.arena.heightAt(Math.hypot(mx, mz)) : 0;
+          this.clashVFX?.trigger(mx, my, mz, clashStrength);
+        }
       },
       this.sfx
     );
@@ -4443,7 +8635,7 @@ class Game {
 
     if (d.play) {
       d.play.addEventListener('click', () => {
-        this.openModal('lattusModal');
+        this.openModeSelect?.();
       });
     }
     if (d.lattusBtn) d.lattusBtn.addEventListener('click', () => this.openModal('lattusModal'));
@@ -5194,7 +9386,7 @@ class Game {
     this.dom.result.style.display = 'flex';
     this.dom.resultTitle.textContent = playerWon ? 'ROUND WON' : 'ROUND LOST';
     this.dom.resultSub.textContent =
-      `${reason} • YOU ${this.playerScore} – ${this.enemyScore} LOHA CHACHA`;
+      `${reason} • YOU ${this.playerScore} – ${this.enemyScore} ${this.enemy?.bossName || 'LOHA CHACHA'}`;
     this.dom.again.textContent = 'NEXT ROUND';
 
     this.dom.again.onclick = () => {
@@ -5285,28 +9477,37 @@ class Game {
       this.state === 'countdown' ||
       this.state === 'roundEnd'
     ) {
-      this.accumulator += frame;
+      const timeScale = (this.feelSystem ? this.feelSystem.getTimeScale(frame) : 1) * (this.clutchRibbon ? this.clutchRibbon.getClutchScale(frame) : 1);
+      const simFrame = frame * timeScale;
+      this.accumulator += simFrame;
       while (this.accumulator >= this.fixedStep) {
         this.fixed(this.fixedStep);
         this.accumulator -= this.fixedStep;
       }
 
       this.effects.update(frame);
-      this.player.updateVisual(frame, this.elapsed);
-      this.enemy.updateVisual(frame, this.elapsed);
+      this.clashVFX?.update(frame);
+      this.clutchRibbon?.updateRibbon(frame);
+      this.player.updateVisual(simFrame, this.elapsed);
+      this.enemy.updateVisual(simFrame, this.elapsed);
+      this.brawlSystem?.visualUpdate(simFrame, this.elapsed);
+      for (const top of this._tops) {
+        if (top._feelReady) {
+          top._feelBaseY = top.tiltGroup.position.y;
+          top._feelBaseX = top.tiltGroup.rotation.x;
+          top._feelBaseZ = top.tiltGroup.rotation.z;
+        }
+      }
+      this.feelSystem?.updateTops(simFrame, this.elapsed);
     }
 
-    if (this.shake > 0) {
-      this.shake = Math.max(0, this.shake - frame * 1.8);
+    this.visualPolish?.updateShadows();
+    if (this.dynamicCamera && this.baseCamPos) {
+      this.dynamicCamera.update(frame);
+    } else if (this.baseCamPos) {
       this.camera.position.copy(this.baseCamPos);
-      this.camera.position.x += (Math.random() - 0.5) * this.shake;
-      this.camera.position.y += (Math.random() - 0.5) * this.shake;
-      this.camera.position.z += (Math.random() - 0.5) * this.shake;
-    } else {
-      this.camera.position.copy(this.baseCamPos);
+      this.camera.lookAt(this.cameraTarget);
     }
-
-    this.camera.lookAt(this.cameraTarget);
         this.sfx?.updateSpinAndMusic(
       ((this.player?.rpm || 0) + (this.enemy?.rpm || 0)) / 2 / 3200,
       (this.player?.hp || 100) < 30 || (this.enemy?.hp || 100) < 30,
@@ -5495,6 +9696,7 @@ class Game {
 
   showMenu() {
     this.setScreenState('menu');
+    this.brawlSystem?.hideAll();
     this.resetTopsForMenu();
     this.setHudVisible(false);
     this.dom.startScreen.style.display = 'flex';
@@ -5508,6 +9710,7 @@ class Game {
 
 
   showChampion(playerWon) {
+    if (playerWon && this.gameMode === 'gauntlet' && this.onMatchWin?.()) return;
     this.setScreenState('gameover');
     this.state = 'champion';
     this.champion = playerWon ? this.player : this.enemy;
@@ -5520,10 +9723,10 @@ class Game {
     this.dom.countdown.style.display = 'none';
     this.dom.championScreen.style.display = 'flex';
 
-    this.dom.champBadge.textContent = playerWon ? 'BEST OF 3 VICTORY' : 'MATCH DEFEAT';
+    this.dom.champBadge.textContent = this.brawlSystem?.isBrawl() ? (playerWon ? 'AKHADA BRAWL CHAMPION' : 'LAST STAND DEFEAT') : (playerWon ? 'BEST OF 3 VICTORY' : 'MATCH DEFEAT');
     this.dom.champTitle.textContent = playerWon ? 'CHAMPION' : 'DEFEATED';
     this.dom.champScore.textContent =
-      `YOU  ${this.playerScore} – ${this.enemyScore}  LOHA CHACHA`;
+      `YOU  ${this.playerScore} – ${this.enemyScore}  ${this.enemy?.bossName || 'LOHA CHACHA'}`;
 
     this.dom.champDots.forEach((dot, i) => {
       dot.classList.toggle('active', i < this.playerScore);
@@ -5692,7 +9895,7 @@ fixed(dt) {
     p.vel.lerp(this._targetVel, Math.min(1, dt * 2.0));
   }
 
-  this.ai?.update(p, e, dt);
+  if (!this.brawlSystem?.isBrawl()) this.ai?.update(p, e, dt);
 
   const pRadius = p.pos.length();
   const eRadius = e.pos.length();
@@ -5704,9 +9907,20 @@ fixed(dt) {
   this.arena?.update(this.elapsed, threat, threatAngle);
 
   if (this.physics) {
-    this.physics.onHit = impulse => {
-      this.hitStop = impulse >= 1 ? 0.045 : 0.018;
-      this.shake = Math.max(this.shake || 0, impulse >= 1 ? 0.025 : 0.012);
+    this.physics.onHit = (impulse, isHeavy) => {
+      const p = this.player, e = this.enemy;
+      const strength = Math.max(0, Math.min(1, impulse / (isHeavy ? 18 : 12)));
+      const mx = (p.pos.x + e.pos.x) * 0.5;
+      const mz = (p.pos.y + e.pos.y) * 0.5;
+      const my = this.arena.heightAt(Math.hypot(mx, mz)) + 0.35;
+
+      this.hitStop = Math.max(this.hitStop || 0, isHeavy ? 0.055 : 0.03);
+      this.shake = Math.max(this.shake || 0, strength * (isHeavy ? 0.8 : 0.45));
+      this.dynamicCamera?.onImpact(strength);
+      this.feelSystem?.onClash(p, e, strength);
+      this.clashVFX?.trigger(mx, my, mz, strength);
+      applyFairFinisher(this, p, e, isHeavy);
+      applyFairFinisher(this, e, p, isHeavy);
     };
     this.physics.step(p, e, dt);
   }
@@ -5717,6 +9931,11 @@ fixed(dt) {
   this.updateDashVFX?.(dt);
   this.updateTimer?.(dt);
   this.updateHud?.();
+
+  if (this.brawlSystem?.isBrawl()) {
+    this.brawlSystem.fixedUpdate(dt);
+    return;
+  }
 
   if (p.ringOut || e.ringOut) {
     if (p.ringOut) p.dropTime = (p.dropTime || 0) + dt;
@@ -5740,28 +9959,21 @@ fixed(dt) {
 
 
 beginCountdown() {
-  this.player?.clearTrail();
-  this.enemy?.clearTrail();
-  this.arena?.update(0, 0, 0);
-  this.player?.clearTrail();
-  this.enemy?.clearTrail();
-  const el = document.getElementById('countdown');
-
   this.countdownActive = true;
   this.countdownStep = 3;
-  this.countdown = 0.72;
-  this.spinHideTimer = 0;
+  this.countdown = 0.65;
   this.state = 'countdown';
+  this.setHudVisible?.(false);
 
+  const el = document.getElementById('countdown');
   if (el) {
     el.textContent = '3';
     el.style.display = 'block';
-    el.classList.add('show');
-    el.classList.remove('spin');
+    el.style.opacity = '1';
+    el.style.transform = 'scale(1)';
   }
 
   this.sfx?.countdown(false);
-  this.setHudVisible?.(false);
 }
 
 resetRound() {
@@ -5807,6 +10019,7 @@ resetRound() {
   }
 
   this.setScreenState?.('playing');
+  this.brawlSystem?.onResetRound();
   this.updateHud?.();
 }
 
