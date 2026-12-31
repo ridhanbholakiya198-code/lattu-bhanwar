@@ -1454,6 +1454,140 @@ body.local-duel-active #p2Dash {
   }
 }
 
+
+/* PASS 76 FIX — HIDE P2 CONTROLS ON MENU/COUNTDOWN + FACE-TO-FACE 2P LAYOUT */
+#startGoal {
+  margin-top: 8px !important;
+  font-size: clamp(9.5px, 2.3vw, 11.5px) !important;
+  font-weight: 800 !important;
+  letter-spacing: .18em !important;
+  text-transform: uppercase !important;
+  color: #e8c987 !important;
+  opacity: .92 !important;
+}
+
+#bestWinStreak {
+  margin-top: 5px !important;
+  font-size: 9px !important;
+  letter-spacing: .16em !important;
+  opacity: .75 !important;
+}
+
+/* Force hidden unless BOTH local-duel-active AND actively playing */
+#p2Joystick,
+#p2Dash {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+body.local-duel-active.local-duel-playing #p2Joystick {
+  display: block !important;
+  pointer-events: auto !important;
+}
+
+body.local-duel-active.local-duel-playing #p2Dash {
+  display: grid !important;
+  pointer-events: auto !important;
+}
+
+/* Never push P1 dash onto the center in portrait; keep normal corner positions */
+body.local-duel-active #dash {
+  left: auto !important;
+  right: 22px !important;
+}
+
+/* PORTRAIT: Face-to-Face tabletop layout (P1 bottom upright, P2 top rotated 180deg) */
+@media (orientation: portrait) {
+  body.local-duel-active.local-duel-playing #joystick {
+    left: 20px !important;
+    right: auto !important;
+    bottom: max(40px, calc(env(safe-area-inset-bottom) + 28px)) !important;
+    top: auto !important;
+  }
+
+  body.local-duel-active.local-duel-playing #dash {
+    right: 20px !important;
+    left: auto !important;
+    bottom: max(44px, calc(env(safe-area-inset-bottom) + 32px)) !important;
+    top: auto !important;
+  }
+
+  body.local-duel-active.local-duel-playing #p2Joystick {
+    right: 20px !important;
+    left: auto !important;
+    top: max(122px, calc(env(safe-area-inset-top) + 114px)) !important;
+    bottom: auto !important;
+    transform: rotate(180deg) !important;
+  }
+
+  body.local-duel-active.local-duel-playing #p2Dash {
+    left: 20px !important;
+    right: auto !important;
+    top: max(126px, calc(env(safe-area-inset-top) + 118px)) !important;
+    bottom: auto !important;
+    transform: rotate(180deg) !important;
+  }
+
+  body.local-duel-active.local-duel-playing #pass67CamBtn {
+    top: 50% !important;
+    right: 8px !important;
+    left: auto !important;
+    transform: translateY(-50%) !important;
+    opacity: .72 !important;
+    font-size: 9px !important;
+    padding: 5px 8px !important;
+  }
+
+  body.local-duel-active #hint {
+    display: none !important;
+  }
+}
+
+/* LANDSCAPE / IPAD: Left half P1, Right half P2 with wide breathing room */
+@media (orientation: landscape) {
+  body.local-duel-active.local-duel-playing #joystick {
+    left: max(18px, env(safe-area-inset-left)) !important;
+    right: auto !important;
+    bottom: max(18px, env(safe-area-inset-bottom)) !important;
+  }
+
+  body.local-duel-active.local-duel-playing #dash {
+    left: max(128px, calc(env(safe-area-inset-left) + 114px)) !important;
+    right: auto !important;
+    bottom: max(22px, env(safe-area-inset-bottom)) !important;
+  }
+
+  body.local-duel-active.local-duel-playing #p2Joystick {
+    right: max(18px, env(safe-area-inset-right)) !important;
+    left: auto !important;
+    bottom: max(18px, env(safe-area-inset-bottom)) !important;
+    top: auto !important;
+    transform: none !important;
+  }
+
+  body.local-duel-active.local-duel-playing #p2Dash {
+    right: max(128px, calc(env(safe-area-inset-right) + 114px)) !important;
+    left: auto !important;
+    bottom: max(22px, env(safe-area-inset-bottom)) !important;
+    top: auto !important;
+    transform: none !important;
+  }
+
+  body.local-duel-active #hint {
+    display: none !important;
+  }
+}
+
+/* Desktop keyboard hides touch controls automatically */
+@media (min-width: 900px) and (hover: hover) {
+  body.local-duel-active.local-duel-playing #joystick,
+  body.local-duel-active.local-duel-playing #dash,
+  body.local-duel-active.local-duel-playing #p2Joystick,
+  body.local-duel-active.local-duel-playing #p2Dash {
+    display: none !important;
+  }
+}
+
 </style>
 </head>
 <body>
@@ -1729,8 +1863,8 @@ body.local-duel-active #p2Dash {
     <div class="emblem-title">LATTU: BHANWAR</div>
     <div class="gold-divider">◆</div>
     <div class="emblem-subtitle">COURTYARD SPIN DUEL</div>
-    <div id="startGoal">2 round jeeto, Loha Chacha ko ring se bahar karo</div>
-    <div id="bestWinStreak">BEST WIN STREAK · 0</div>
+    <div id="startGoal">OUT-SPIN. KNOCK OUT. RULE THE PIT.</div>
+    <div id="bestWinStreak">BEST STREAK · 0</div>
   </div>
 
   <div id="startActions">
@@ -13962,12 +14096,14 @@ function installGroundedHudAndLocal2PDuel(game) {
     const length = Math.hypot(dx, dy);
     const scale = length > radius ? radius / length : 1;
 
+    const _isPortrait2P = window.innerHeight > window.innerWidth;
     p2Input.x = dx * scale / radius;
     p2Input.y = dy * scale / radius;
 
     if (p2Stick) {
+      const _sign2P = _isPortrait2P ? -1 : 1;
       p2Stick.style.transform =
-        `translate(${dx * scale}px, ${dy * scale}px)`;
+        `translate(${_sign2P * dx * scale}px, ${_sign2P * dy * scale}px)`;
     }
   }
 
@@ -14891,11 +15027,21 @@ function installGroundedHudAndLocal2PDuel(game) {
     } catch (_) {}
 
     const streak = document.getElementById('bestWinStreak');
-    if (streak) streak.textContent = `BEST WIN STREAK · ${best}`;
+    if (streak) streak.textContent = `BEST STREAK · ${best}`;
 
     return result;
   };
 })();
+
+
+  // Pass 76 sync: show 2P touch controls ONLY during active 'playing' state
+  const _p76SyncLoop = Game.prototype.loop;
+  Game.prototype.loop = function (now) {
+    const isPlaying2P = !!(this.localDuel && this.state === 'playing');
+    document.body.classList.toggle('local-duel-active', !!this.localDuel);
+    document.body.classList.toggle('local-duel-playing', isPlaying2P);
+    return _p76SyncLoop.call(this, now);
+  };
 
 new Game();
 </script>
