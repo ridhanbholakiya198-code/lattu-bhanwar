@@ -4598,6 +4598,553 @@ function installResponsiveProductionUI(game) {
 
 
 
+
+function installPass71ProperRasiAndBossChallenge(game) {
+  let destroyed = false;
+  let cinematicActive = false;
+  let cinematicElapsed = 0;
+  let launchDuration = 2.8;
+  let dropX = 0;
+  let dropZ = 0;
+  let dropStartY = 1.95;
+  let dropVelocity = 0;
+  let touchdownDone = false;
+  let rope = null;
+  let ropeFade = 0;
+  let bossChargeTimer = 0;
+  let bossFlashTimer = 0;
+  let originalFov = null;
+  let rafId = 0;
+  let lastTime = performance.now();
+
+  const sm = (a, b, x) => {
+    const u = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return u * u * (3 - 2 * u);
+  };
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const scene = game.scene;
+  const camera = game.camera;
+  const player = game.player;
+
+  const getPos = top => {
+    if (top?.pos) return { x: top.pos.x, z: top.pos.y };
+    if (top?.group) {
+      return {
+        x: top.group.position.x,
+        z: top.group.position.z
+      };
+    }
+    return null;
+  };
+
+  const getCourtyardButton = () =>
+    document.getElementById('pass67CamBtn');
+
+  const updateCameraButton = () => {
+    const button = getCourtyardButton();
+    if (!button) return;
+
+    button.style.position = 'fixed';
+    button.style.left = 'auto';
+
+    if (window.innerHeight > window.innerWidth) {
+      button.style.top = '112px';
+      button.style.right = '12px';
+    } else {
+      button.style.top = '14px';
+      button.style.right = '66px';
+    }
+  };
+
+  const onResize = () => updateCameraButton();
+
+  updateCameraButton();
+  window.addEventListener('resize', onResize, { passive: true });
+
+  const dustGeometry = new THREE.SphereGeometry(0.085, 6, 6);
+  const dustPool = [];
+  const dustStates = [];
+
+  for (let i = 0; i < 16; i++) {
+    const mesh = new THREE.Mesh(
+      dustGeometry,
+      new THREE.MeshBasicMaterial({
+        color: 0xb97447,
+        transparent: true,
+        opacity: 0.8,
+        depthWrite: false
+      })
+    );
+
+    mesh.visible = false;
+    scene?.add(mesh);
+    dustPool.push(mesh);
+    dustStates.push({
+      active: false,
+      velocity: new THREE.Vector3(),
+      life: 0,
+      maxLife: 0.55
+    });
+  }
+
+  const spawnDust = (x, z) => {
+    let spawned = 0;
+
+    for (let i = 0; i < dustPool.length && spawned < 16; i++) {
+      const mesh = dustPool[i];
+      const state = dustStates[i];
+      if (state.active) continue;
+
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 0.7 + Math.random() * 1.7;
+
+      mesh.position.set(x, 0.16, z);
+      mesh.scale.setScalar(0.65 + Math.random() * 0.9);
+      mesh.material.opacity = 0.8;
+      mesh.visible = true;
+
+      state.velocity.set(
+        Math.cos(angle) * speed,
+        0.9 + Math.random() * 1.8,
+        Math.sin(angle) * speed
+      );
+
+      state.life = 0;
+      state.maxLife = 0.4 + Math.random() * 0.25;
+      state.active = true;
+      spawned++;
+    }
+  };
+
+  const updateDust = dt => {
+    for (let i = 0; i < dustPool.length; i++) {
+      const state = dustStates[i];
+      if (!state.active) continue;
+
+      const mesh = dustPool[i];
+      state.life += dt;
+      state.velocity.y -= 5.5 * dt;
+      mesh.position.addScaledVector(state.velocity, dt);
+
+      const alpha = clamp(1 - state.life / state.maxLife, 0, 1);
+      mesh.material.opacity = alpha * 0.8;
+      mesh.scale.multiplyScalar(1 + dt * 0.45);
+
+      if (alpha <= 0) {
+        state.active = false;
+        mesh.visible = false;
+      }
+    }
+  };
+
+  const removeRope = () => {
+    if (!rope) return;
+    scene?.remove(rope);
+    rope.geometry?.dispose?.();
+    rope.material?.dispose?.();
+    rope = null;
+  };
+
+  const createRope = () => {
+    removeRope();
+
+    const points = [];
+    const coilCenter = new THREE.Vector3(dropX, dropStartY, dropZ);
+    const coilRadius = 0.23;
+
+    for (let i = 0; i <= 96; i++) {
+      const t = i / 96;
+      const angle = t * Math.PI * 6;
+
+      points.push(new THREE.Vector3(
+        coilCenter.x + Math.cos(angle) * coilRadius,
+        coilCenter.y + Math.sin(angle) * 0.12,
+        coilCenter.z + Math.sin(angle) * coilRadius
+      ));
+    }
+
+    const tailStart = points[points.length - 1];
+
+    points.push(
+      new THREE.Vector3(tailStart.x + 0.18, dropStartY + 0.04, dropZ + 0.12),
+      new THREE.Vector3(dropX + 0.75, dropStartY + 0.06, dropZ + 0.45),
+      new THREE.Vector3(dropX + 1.35, dropStartY + 0.04, dropZ + 0.85),
+      new THREE.Vector3(dropX + 2.1, dropStartY + 0.02, dropZ + 1.25),
+      new THREE.Vector3(dropX + 2.8, dropStartY, dropZ + 1.55)
+    );
+
+    const curve = new THREE.CatmullRomCurve3(points);
+
+    rope = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, 160, 0.048, 8, false),
+      new THREE.MeshStandardMaterial({
+        color: 0xd9a86c,
+        roughness: 0.96,
+        metalness: 0
+      })
+    );
+
+    rope.name = 'pass71VisibleJuteRasi';
+    scene?.add(rope);
+    ropeFade = 0;
+  };
+
+  const beginLaunch = () => {
+    if (destroyed || game.state !== 'playing' || !player?.group) return;
+
+    cinematicActive = true;
+    cinematicElapsed = 0;
+    launchDuration = 2.8;
+    touchdownDone = false;
+    dropVelocity = 0;
+    dropStartY = 1.95;
+
+    dropX = -1.0 + (Math.random() - 0.5) * 0.9;
+    dropZ = (Math.random() - 0.5) * 1.1;
+
+    player.pos?.set?.(dropX, dropZ);
+    player.group.position.set(dropX, dropStartY, dropZ);
+    player.group.rotation.z = 0.34;
+    player.group.rotation.x = 0;
+
+    createRope();
+
+    if (camera && typeof camera.fov === 'number') {
+      if (originalFov == null) originalFov = camera.fov;
+      camera.fov = 34;
+      camera.updateProjectionMatrix?.();
+    }
+  };
+
+  const originalReset = game.resetRound;
+
+  if (
+    typeof originalReset === 'function' &&
+    !game._p71ResetWrapped
+  ) {
+    const wrappedReset = function (...args) {
+      const result = originalReset.apply(this, args);
+
+      if (game.state === 'playing') {
+        beginLaunch();
+      }
+
+      return result;
+    };
+
+    wrappedReset._p71Wrapped = true;
+    game.resetRound = wrappedReset;
+    game._p71ResetWrapped = true;
+  }
+
+  const originalFixedUpdate = game.fixedUpdate;
+
+  if (
+    typeof originalFixedUpdate === 'function' &&
+    !game._p71BossWrapped
+  ) {
+    const wrappedFixedUpdate = function (dt, ...args) {
+      const result = originalFixedUpdate.call(this, dt, ...args);
+
+      if (
+        destroyed ||
+        game.state !== 'playing' ||
+        cinematicActive ||
+        !game.enemy ||
+        game.enemy.ringOut ||
+        !game.player ||
+        game.player.ringOut ||
+        game.enemy.hp <= 0 ||
+        game.player.hp <= 0
+      ) {
+        return result;
+      }
+
+      const enemy = game.enemy;
+      const p = game.player;
+      const enemyPos = getPos(enemy);
+      const playerPos = getPos(p);
+
+      if (!enemyPos || !playerPos || !enemy.vel) return result;
+
+      const dx = playerPos.x - enemyPos.x;
+      const dz = playerPos.z - enemyPos.z;
+      const distance = Math.hypot(dx, dz);
+
+      if (distance > 0.001) {
+        const nx = dx / distance;
+        const nz = dz / distance;
+        const accel = game.brawlSystem?.isBrawl?.() ? 13.5 : 10.5;
+        const step = Math.min(Math.max(dt || 0, 0), 0.05);
+
+        enemy.vel.x += nx * accel * step;
+        enemy.vel.y += nz * accel * step;
+
+        const speed = Math.hypot(enemy.vel.x, enemy.vel.y);
+        const maxSpeed = game.brawlSystem?.isBrawl?.() ? 8.2 : 7.2;
+
+        if (speed > maxSpeed) {
+          enemy.vel.multiplyScalar(maxSpeed / speed);
+        }
+      }
+
+      const tier = Math.max(
+        0,
+        Number(game.bossTier || game.difficultyTier || 0)
+      );
+
+      const brawl = !!game.brawlSystem?.isBrawl?.();
+      const chargeInterval = Math.max(
+        1.45,
+        2.6 - (brawl ? 0.45 : 0) - tier * 0.12
+      );
+
+      bossChargeTimer += Math.max(0, Math.min(dt || 0, 0.05));
+
+      if (bossChargeTimer >= chargeInterval && distance > 0.001) {
+        bossChargeTimer = 0;
+
+        const nx = dx / distance;
+        const nz = dz / distance;
+
+        enemy.vel.x += nx * 5.8;
+        enemy.vel.y += nz * 5.8;
+
+        const mesh = enemy.spinMesh;
+
+        if (mesh?.material) {
+          const materials = Array.isArray(mesh.material)
+            ? mesh.material
+            : [mesh.material];
+
+          for (const material of materials) {
+            if (!material) continue;
+
+            if (!material.userData) material.userData = {};
+
+            if (material.userData._p71OriginalEmissive == null) {
+              material.userData._p71OriginalEmissive =
+                material.emissive?.getHex?.() ?? 0x000000;
+              material.userData._p71OriginalIntensity =
+                material.emissiveIntensity ?? 1;
+            }
+
+            material.emissive?.setHex?.(0xff650d);
+            material.emissiveIntensity = 1.4;
+          }
+
+          bossFlashTimer = 0.24;
+        }
+      }
+
+      return result;
+    };
+
+    wrappedFixedUpdate._p71Wrapped = true;
+    game.fixedUpdate = wrappedFixedUpdate;
+    game._p71BossWrapped = true;
+  }
+
+  const restoreBossFlash = () => {
+    const mesh = game.enemy?.spinMesh;
+    if (!mesh?.material) return;
+
+    const materials = Array.isArray(mesh.material)
+      ? mesh.material
+      : [mesh.material];
+
+    for (const material of materials) {
+      if (!material?.userData) continue;
+
+      const original = material.userData._p71OriginalEmissive;
+      const intensity = material.userData._p71OriginalIntensity;
+
+      if (original == null) continue;
+
+      material.emissive?.setHex?.(original);
+      material.emissiveIntensity = intensity ?? 1;
+
+      delete material.userData._p71OriginalEmissive;
+      delete material.userData._p71OriginalIntensity;
+    }
+  };
+
+  const updateLaunch = dt => {
+    if (!cinematicActive || !player?.group) return;
+
+    if (game.state === 'menu') {
+      cinematicActive = false;
+      removeRope();
+      return;
+    }
+
+    cinematicElapsed = Math.min(
+      launchDuration,
+      cinematicElapsed + dt
+    );
+
+    const t = cinematicElapsed;
+    const group = player.group;
+
+    if (t <= 1.35) {
+      group.position.set(dropX, 1.95, dropZ);
+      group.rotation.z = 0.34;
+      group.rotation.y += dt * 2.2;
+    } else if (t <= 2.05) {
+      const u = sm(1.35, 2.05, t);
+      const arc = sm(1.35, 2.05, t);
+
+      const y = 1.95 + (0.18 - 1.95) * arc +
+        Math.sin(Math.PI * arc) * 0.38;
+
+      group.position.set(
+        dropX + 0.12 * Math.sin(arc * Math.PI),
+        y,
+        dropZ - 0.08 * Math.sin(arc * Math.PI)
+      );
+
+      group.rotation.z = 0.34 * (1 - arc);
+      group.rotation.y += dt * (18 + 28 * u);
+
+      if (rope && ropeFade <= 0) {
+        ropeFade = 0.55;
+      }
+
+      if (rope) {
+        rope.position.x += dt * 6.5;
+      }
+
+      dropVelocity = -2.1 - arc * 7.5;
+    } else {
+      const handoff = sm(2.05, 2.8, t);
+      group.position.set(dropX, 0.18, dropZ);
+      group.rotation.z = 0;
+      group.rotation.y += dt * 46;
+
+      if (!touchdownDone) {
+        touchdownDone = true;
+        spawnDust(dropX, dropZ);
+        dropVelocity = 1.5;
+      }
+
+      const bounce = Math.max(0, 1 - handoff * 1.5);
+      group.position.y = 0.18 + Math.sin(t * 24) * 0.025 * bounce;
+    }
+
+    if (rope && ropeFade > 0) {
+      ropeFade = Math.max(0, ropeFade - dt);
+
+      const alpha = ropeFade / 0.55;
+      rope.material.transparent = true;
+      rope.material.opacity = alpha;
+      rope.scale.setScalar(Math.max(0.001, alpha));
+
+      if (ropeFade <= 0) {
+        removeRope();
+      }
+    }
+
+    if (camera) {
+      const aspect = Math.max(0.42, window.innerWidth / Math.max(1, window.innerHeight));
+      const portrait = aspect < 1;
+      const baseZ = portrait
+        ? Math.max(8.6, 4.6 / (Math.tan(THREE.MathUtils.degToRad(20)) * aspect))
+        : 8.6;
+      const baseY = portrait ? baseZ * 0.34 : 3.15;
+
+      const closeCam = new THREE.Vector3(
+        dropX + 1.5,
+        1.85,
+        dropZ + 4.4
+      );
+
+      const courtyardCam = new THREE.Vector3(0, baseY, baseZ);
+
+      const handoff = sm(2.05, 2.8, t);
+      const desired = closeCam.lerp(courtyardCam, handoff);
+
+      camera.position.copy(desired);
+
+      const closeLook = new THREE.Vector3(
+        group.position.x + 0.3,
+        group.position.y + 0.12,
+        group.position.z
+      );
+
+      const courtyardLook = new THREE.Vector3(0, portrait ? 0.55 : 0.72, -0.8);
+      closeLook.lerp(courtyardLook, handoff);
+      camera.lookAt(closeLook);
+
+      camera.fov = 34 + 6 * handoff;
+      camera.updateProjectionMatrix?.();
+    }
+
+    if (t >= launchDuration) {
+      cinematicActive = false;
+      player.pos?.set?.(dropX, dropZ);
+      group.position.set(dropX, 0.18, dropZ);
+      group.rotation.z = 0;
+      group.rotation.x = 0;
+
+      if (camera && originalFov != null) {
+        camera.fov = 40;
+        camera.updateProjectionMatrix?.();
+      }
+    }
+  };
+
+  const animate = now => {
+    if (destroyed) return;
+
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+
+    updateLaunch(dt);
+    updateDust(dt);
+
+    if (bossFlashTimer > 0) {
+      bossFlashTimer = Math.max(0, bossFlashTimer - dt);
+
+      if (bossFlashTimer <= 0) {
+        restoreBossFlash();
+      }
+    }
+
+    rafId = requestAnimationFrame(animate);
+  };
+
+  rafId = requestAnimationFrame(animate);
+
+  return {
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', onResize);
+
+      cinematicActive = false;
+      removeRope();
+      restoreBossFlash();
+
+      for (const mesh of dustPool) {
+        scene?.remove(mesh);
+        mesh.material?.dispose?.();
+      }
+
+      dustGeometry.dispose();
+      dustPool.length = 0;
+      dustStates.length = 0;
+
+      if (camera && originalFov != null) {
+        camera.fov = originalFov;
+        camera.updateProjectionMatrix?.();
+      }
+    }
+  };
+}
+
 function installPass70CleanFixAndDriftronRasi(game) {
   let destroyed = false;
   let cinematicActive = false;
@@ -4703,7 +5250,7 @@ function installPass70CleanFixAndDriftronRasi(game) {
     if (!button) return;
 
     if (window.innerHeight > window.innerWidth) {
-      button.style.top = '64px';
+      button.style.top = '112px';
       button.style.right = '12px';
       button.style.left = 'auto';
     } else {
@@ -4763,7 +5310,7 @@ function installPass70CleanFixAndDriftronRasi(game) {
       killStuckTopShadows();
       removeSaturnOrb();
 
-      if (game.state === 'playing') {
+      if (game.state === 'playing' && !game._p71ResetWrapped) {
         beginCinematic();
       }
 
@@ -10726,6 +11273,7 @@ class Game {
     this.pass68ArcadeFun = installPass68ArcadeFunAndPolish(this);
     this.pass69RasiAndJuice = installPass69RasiLaunchAndHeroJuice(this);
     this.pass70CleanAndDriftronRasi = installPass70CleanFixAndDriftronRasi(this);
+    this.pass71RasiAndBoss = installPass71ProperRasiAndBossChallenge(this);
     window.setLattuBootProgress?.(65);
     // removed external texture: initLattuAtlas(this.arena, this.player, this.enemy);
     // removed external texture: applyPitFloorTexture(this.arena, './pit_floor.webp');
