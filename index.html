@@ -1126,9 +1126,28 @@ body.state-gameover .topline {
 }
 
 #countdown {
-  top: 23% !important;
+  top: 19% !important;
   bottom: auto !important;
-  font-size: clamp(34px, 8vw, 58px) !important;
+  font-size: clamp(30px, 7vw, 52px) !important;
+  pointer-events: none;
+  z-index: 80;
+}
+
+#launchTimingLabel {
+  position: fixed;
+  z-index: 101;
+  left: 50%;
+  bottom: calc(max(13%, env(safe-area-inset-bottom) + 48px) + 27px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90vw;
+  color: #f3d796;
+  font: 900 clamp(10px, 2.8vw, 13px)/1.2 Arial, sans-serif;
+  letter-spacing: .12em;
+  text-align: center;
+  white-space: nowrap;
+  text-shadow: 0 2px 5px #160b04, 0 0 9px rgba(230,200,138,.35);
+  opacity: 0;
   pointer-events: none;
 }
 
@@ -1137,37 +1156,41 @@ body.state-gameover .topline {
   z-index: 100;
   left: 50%;
   bottom: max(13%, env(safe-area-inset-bottom) + 48px);
-  width: min(62vw, 260px);
-  height: 9px;
+  width: min(66vw, 290px);
+  height: 14px;
   transform: translateX(-50%);
-  border: 1px solid rgba(239,211,151,.8);
+  border: 2px solid #24170d;
   border-radius: 20px;
-  overflow: hidden;
-  background: rgba(25,17,11,.82);
-  box-shadow: 0 3px 16px rgba(0,0,0,.5);
-  pointer-events: none;
+  overflow: visible;
+  background: #21170f;
+  box-shadow:
+    0 2px 10px rgba(0,0,0,.8),
+    inset 0 1px 3px rgba(0,0,0,.9),
+    0 0 5px rgba(230,200,138,.2);
   opacity: 0;
-  transition: opacity .12s linear;
+  pointer-events: none;
 }
 
-#launchTimingBar.visible { opacity: 1; }
+#launchTimingBar.visible,
+#launchTimingLabel.visible {
+  opacity: 1;
+}
 
 #launchTimingBar .launch-track {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg,
-    rgba(170,91,42,.35),
-    rgba(220,167,74,.22),
-    rgba(170,91,42,.35));
+  border-radius: 18px;
+  background: linear-gradient(90deg,#58351e,#9a6836 50%,#58351e);
 }
 
 #launchTimingBar .launch-good {
   position: absolute;
-  left: 35%;
-  width: 30%;
+  left: 31%;
+  width: 38%;
   top: 0;
   bottom: 0;
-  background: rgba(211,166,79,.58);
+  background: linear-gradient(90deg,#a97836,#d7ad5e,#a97836);
+  opacity: .85;
 }
 
 #launchTimingBar .launch-perfect {
@@ -1176,42 +1199,63 @@ body.state-gameover .topline {
   width: 12%;
   top: 0;
   bottom: 0;
-  background: #f3d796;
-  box-shadow: 0 0 9px rgba(243,215,150,.7);
+  background: linear-gradient(90deg,#f2d38a,#fff0bb,#f2d38a);
+  box-shadow: 0 0 10px #f5d68c, inset 0 0 4px #fff8dc;
+}
+
+#launchTimingBar .launch-perfect::after {
+  content: "PERFECT";
+  position: absolute;
+  left: 50%;
+  top: -15px;
+  transform: translateX(-50%);
+  color: #f5d99b;
+  font: 800 8px Arial,sans-serif;
+  letter-spacing: .08em;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px #160b04;
 }
 
 #launchTimingBar .launch-marker {
   position: absolute;
+  z-index: 2;
   left: 0;
   top: -2px;
-  width: 3px;
-  height: 13px;
-  border-radius: 3px;
-  background: #fff4d6;
-  box-shadow: 0 0 7px #fff0c7;
+  width: 4px;
+  height: 14px;
+  border-radius: 4px;
+  background: #fff8d9;
+  box-shadow: 0 0 5px #fff, 0 0 12px #f3d796, 0 0 18px #d99c3c;
 }
 
 #launchTimingFeedback {
   position: fixed;
-  z-index: 101;
+  z-index: 102;
   left: 50%;
-  bottom: calc(max(13%, env(safe-area-inset-bottom) + 48px) + 17px);
+  bottom: calc(max(13%, env(safe-area-inset-bottom) + 48px) + 47px);
   transform: translateX(-50%);
   color: #f3d796;
-  font: 900 13px Arial, sans-serif;
+  font: 900 clamp(14px, 3.5vw, 18px)/1 Arial,sans-serif;
   letter-spacing: .16em;
-  text-shadow: 0 2px 8px #160d07;
+  text-shadow: 0 2px 8px #160d07, 0 0 12px rgba(243,215,150,.5);
   opacity: 0;
   pointer-events: none;
 }
 
-#launchTimingFeedback.visible {
-  opacity: 1;
-}
+#launchTimingFeedback.visible { opacity: 1; }
+#launchTimingFeedback.perfect { color: #ffe8a8; }
+#launchTimingFeedback.good { color: #e5c98e; }
+#launchTimingFeedback.miss { color: #c2a47a; }
 
 @media (max-width: 600px) and (orientation: portrait) {
-  #launchTimingBar { width: 58vw; }
-  #countdown { top: 19% !important; }
+  #countdown { top: 16% !important; }
+  #launchTimingBar { width: 62vw; }
+  #launchTimingLabel { letter-spacing: .09em; }
+}
+
+@media (orientation: landscape) {
+  #launchTimingBar { width: min(38vw, 290px); }
+  #launchTimingLabel { bottom: calc(max(13%, env(safe-area-inset-bottom) + 48px) + 27px); }
 }
 
 </style>
@@ -13471,71 +13515,33 @@ bindSoundHooks() {
 }
 
 
-// SINGLE ROUND LAUNCH — countdown, timing tap, Verlet jute rope and landing.
+// SINGLE LAUNCH — 3.6s FOUR-BEAT RASI THROW
 (() => {
-  const launchStyle = document.createElement('style');
-  launchStyle.textContent = `
-    #launchTimingFeedback.perfect { color:#ffe6a0; }
-    #launchTimingFeedback.good { color:#d9c18d; }
-    #launchTimingFeedback.miss { color:#b9a58a; }
-  `;
-  document.head.appendChild(launchStyle);
-
   const originalBeginCountdown = Game.prototype.beginCountdown;
   const originalFixed = Game.prototype.fixed;
   const originalLoop = Game.prototype.loop;
   const originalTopVisual = Top.prototype.updateVisual;
-  const originalShowChampion = Game.prototype.showChampion;
   const originalShowMenu = Game.prototype.showMenu;
+  const originalShowChampion = Game.prototype.showChampion;
 
   let activeGameRef = null;
 
-  function randomLandingPair(game) {
-    const candidates = [];
+  const smooth = t => {
+    t = THREE.MathUtils.clamp(t, 0, 1);
+    return t * t * (3 - 2 * t);
+  };
 
-    for (let i = 0; i < 80; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const radius = 1.15 + Math.random() * 1.05;
-      candidates.push(new THREE.Vector2(
-        Math.cos(angle) * radius,
-        Math.sin(angle) * radius
-      ));
-    }
-
-    let best = null;
-    let bestDistance = -Infinity;
-
-    for (let i = 0; i < candidates.length; i++) {
-      for (let j = i + 1; j < candidates.length; j++) {
-        const distance = candidates[i].distanceTo(candidates[j]);
-        if (distance > bestDistance) {
-          bestDistance = distance;
-          best = [candidates[i], candidates[j]];
-        }
-      }
-    }
-
-    if (!best) {
-      best = [
-        new THREE.Vector2(-1.35, .15),
-        new THREE.Vector2(1.35, -.15)
-      ];
-    }
-
-    game.player.pos.copy(best[0]);
-    game.enemy.pos.copy(best[1]);
-    game.player.vel.set(0, 0);
-    game.enemy.vel.set(0, 0);
-
-    game.player.ringOut = false;
-    game.enemy.ringOut = false;
-    game.player.toppling = false;
-    game.enemy.toppling = false;
-  }
-
-  function makeTimingUI() {
+  function timingUI() {
+    let label = document.getElementById('launchTimingLabel');
     let bar = document.getElementById('launchTimingBar');
     let feedback = document.getElementById('launchTimingFeedback');
+
+    if (!label) {
+      label = document.createElement('div');
+      label.id = 'launchTimingLabel';
+      label.textContent = 'TAP / SPACE TO PULL RASI';
+      document.body.appendChild(label);
+    }
 
     if (!bar) {
       bar = document.createElement('div');
@@ -13556,28 +13562,76 @@ bindSoundHooks() {
     }
 
     return {
+      label,
       bar,
       marker: bar.querySelector('.launch-marker'),
       feedback
     };
   }
 
+  function chooseLandingSpots(game) {
+    const radius = 2.35;
+    let bestA = new THREE.Vector2(-1.35, 0);
+    let bestB = new THREE.Vector2(1.35, 0);
+    let bestDistance = 0;
+
+    for (let i = 0; i < 100; i++) {
+      const a1 = Math.random() * Math.PI * 2;
+      const a2 = Math.random() * Math.PI * 2;
+      const r1 = .85 + Math.random() * .85;
+      const r2 = .85 + Math.random() * .85;
+
+      const a = new THREE.Vector2(Math.cos(a1) * r1, Math.sin(a1) * r1);
+      const b = new THREE.Vector2(Math.cos(a2) * r2, Math.sin(a2) * r2);
+      const distance = a.distanceTo(b);
+
+      if (distance > bestDistance && distance >= 2.25 &&
+          a.length() < radius && b.length() < radius) {
+        bestA = a;
+        bestB = b;
+        bestDistance = distance;
+      }
+    }
+
+    game.player.pos.copy(bestA);
+    game.enemy.pos.copy(bestB);
+    game.player.vel.set(0, 0);
+    game.enemy.vel.set(0, 0);
+
+    for (const top of [game.player, game.enemy]) {
+      top.ringOut = false;
+      top.toppling = false;
+      top.dropTime = 0;
+      top.dashActive = false;
+    }
+  }
+
+  function getWorldWaist(top) {
+    const group = top.group;
+    group.updateWorldMatrix(true, true);
+
+    const box = new THREE.Box3().setFromObject(group);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+
+    const worldScale = new THREE.Vector3();
+    group.getWorldScale(worldScale);
+
+    const radius = Math.max(
+      .20,
+      Math.max(size.x, size.z) * .40
+    );
+
+    return {
+      x: center.x,
+      z: center.z,
+      y: box.min.y + size.y * .38,
+      radius,
+      scale: worldScale
+    };
+  }
+
   function makeRope(game) {
-    const material = new THREE.MeshStandardMaterial({
-      color: 0xb8844c,
-      roughness: .96,
-      metalness: 0,
-      transparent: true,
-      opacity: .98
-    });
-
-    const geometry = new THREE.BufferGeometry();
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = 'singleLaunchVerletJute';
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 5;
-    game.scene.add(mesh);
-
     const count = 24;
     const points = [];
     const previous = [];
@@ -13587,172 +13641,265 @@ bindSoundHooks() {
       previous.push(new THREE.Vector3());
     }
 
+    const geometry = new THREE.BufferGeometry();
+    const material = new THREE.MeshStandardMaterial({
+      color: 0xe6c88a,
+      roughness: .92,
+      metalness: 0,
+      emissive: 0x221608,
+      emissiveIntensity: .55,
+      transparent: true,
+      opacity: 1
+    });
+
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = 'singleLaunchVerletJute';
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 8;
+    game.scene.add(mesh);
+
     return {
-      mesh,
-      material,
+      count,
       points,
       previous,
-      count,
-      active: true,
-      fade: 1,
+      mesh,
+      material,
+      geometry,
       released: false,
-      turns: 3.5,
-      lastGeometry: null
+      fade: 1,
+      lastGeometry: null,
+      lastWaist: null
     };
   }
 
-  function ropeAnchor(top, angle, turn) {
-    const baseY = top.group ? top.group.position.y : 0;
-    const radius = .20 + turn * .026;
-    const y = baseY + .18 + turn * .085;
+  function waistPoint(waist, angle, turn) {
+    const radius = waist.radius + .012;
+    const y = waist.y + turn * .075;
+
     return new THREE.Vector3(
-      top.group.position.x + Math.cos(angle) * radius,
+      waist.x + Math.cos(angle) * radius,
       y,
-      top.group.position.z + Math.sin(angle) * radius
+      waist.z + Math.sin(angle) * radius
     );
   }
 
-  function updateRope(game, launch, dt) {
+  function initialiseCoils(launch, waist) {
     const rope = launch.rope;
-    if (!rope?.active) return;
+    const turns = 4;
 
-    const p = game.player;
-    const elapsed = launch.elapsed;
-    const unwind = Math.max(0, Math.min(1, (elapsed - .52) / .86));
+    rope.lastWaist = waist;
 
-    if (elapsed < 1.38) {
-      rope.released = false;
-      rope.turns = 3.5 * (1 - unwind);
+    for (let i = 0; i < rope.count; i++) {
+      const f = i / (rope.count - 1);
+      const angle = f * Math.PI * 2 * turns;
+      const turn = turns * (1 - f);
+      const point = waistPoint(waist, angle, turn);
 
-      for (let i = 0; i < rope.count; i++) {
-        const f = i / (rope.count - 1);
-        const turn = 3.5 * (1 - f) * (1 - unwind);
-        const angle = f * Math.PI * 2 * Math.max(.05, rope.turns);
-        const anchor = ropeAnchor(p, angle, turn);
-        rope.points[i].copy(anchor);
-        rope.previous[i].copy(anchor);
-      }
-    } else {
-      if (!rope.released) {
-        rope.released = true;
+      rope.points[i].copy(point);
+      rope.previous[i].copy(point);
+    }
+  }
 
-        for (let i = 0; i < rope.count; i++) {
-          const f = i / (rope.count - 1);
-          const angle = f * Math.PI * 7;
-          const anchor = ropeAnchor(p, angle, 0);
-          rope.points[i].copy(anchor);
-          rope.previous[i].copy(anchor);
-        }
-      }
+  function updateCoiledRope(launch, waist, progress) {
+    const rope = launch.rope;
+    const turnsLeft = 4 * (1 - progress);
 
-      const gravity = 8.5;
-      const damping = .986;
+    for (let i = 0; i < rope.count; i++) {
+      const f = i / (rope.count - 1);
+      const angle = f * Math.PI * 2 * turnsLeft;
+      const turn = turnsLeft * (1 - f);
+      const point = waistPoint(waist, angle, turn);
 
-      for (let i = 0; i < rope.count; i++) {
-        const point = rope.points[i];
-        const velocity = point.clone().sub(rope.previous[i]).multiplyScalar(damping);
-
-        rope.previous[i].copy(point);
-        point.add(velocity);
-        point.y -= gravity * dt * dt;
-
-        if (point.y < .025) point.y = .025;
-
-        if (i === 0) {
-          const a = ropeAnchor(p, 0, 0);
-          point.copy(a);
-          rope.previous[i].copy(a);
-        }
+      // Trailing section whips backward and slightly upward as the
+      // wrapped section progressively unwraps from the top.
+      if (f > .72) {
+        const tail = (f - .72) / .28;
+        point.x -= tail * progress * .72;
+        point.y += tail * progress * .42;
+        point.z -= tail * progress * .34;
       }
 
-      const restLength = .11;
-      for (let pass = 0; pass < 4; pass++) {
-        for (let i = 0; i < rope.count - 1; i++) {
-          const a = rope.points[i];
-          const b = rope.points[i + 1];
-          const delta = b.clone().sub(a);
-          const distance = delta.length() || .0001;
-          const correction = delta.multiplyScalar((distance - restLength) / distance * .5);
+      rope.points[i].copy(point);
+      rope.previous[i].copy(point);
+    }
+  }
 
-          if (i > 0) a.add(correction);
-          b.sub(correction);
+  function releaseRope(launch, waist) {
+    const rope = launch.rope;
+    rope.released = true;
+    rope.lastWaist = waist;
 
-          a.y = Math.max(.025, a.y);
-          b.y = Math.max(.025, b.y);
-        }
+    for (let i = 0; i < rope.count; i++) {
+      const f = i / (rope.count - 1);
+      const angle = f * Math.PI * 8;
+      const point = waistPoint(waist, angle, 0);
+
+      point.x -= f * .95;
+      point.y += f * .30;
+      point.z -= f * .30;
+
+      rope.points[i].copy(point);
+      rope.previous[i].copy(point);
+    }
+  }
+
+  function updateFallenRope(launch, dt) {
+    const rope = launch.rope;
+    const gravity = 9.2;
+    const damping = .985;
+    const floorY = .03;
+
+    for (let i = 0; i < rope.count; i++) {
+      const point = rope.points[i];
+      const vx = (point.x - rope.previous[i].x) * damping;
+      const vy = (point.y - rope.previous[i].y) * damping;
+      const vz = (point.z - rope.previous[i].z) * damping;
+
+      rope.previous[i].copy(point);
+
+      point.x += vx;
+      point.y += vy - gravity * dt * dt;
+      point.z += vz;
+
+      if (point.y < floorY) {
+        point.y = floorY;
+        rope.previous[i].y = floorY;
       }
-
-      rope.fade = Math.max(0, rope.fade - dt * .42);
-      rope.material.opacity = rope.fade;
-      if (rope.fade <= 0) rope.mesh.visible = false;
     }
 
-    if (rope.mesh.visible === false) return;
+    const segmentLength = .105;
+
+    for (let pass = 0; pass < 5; pass++) {
+      for (let i = 0; i < rope.count - 1; i++) {
+        const a = rope.points[i];
+        const b = rope.points[i + 1];
+        const delta = b.clone().sub(a);
+        const distance = Math.max(.0001, delta.length());
+        const correction = delta.multiplyScalar(
+          (distance - segmentLength) / distance * .5
+        );
+
+        if (i > 0) a.add(correction);
+        b.sub(correction);
+
+        a.y = Math.max(floorY, a.y);
+        b.y = Math.max(floorY, b.y);
+      }
+    }
+  }
+
+  function drawRope(launch) {
+    const rope = launch.rope;
+    if (!rope || !rope.mesh.visible) return;
 
     const curve = new THREE.CatmullRomCurve3(rope.points);
-    const nextGeometry = new THREE.TubeGeometry(curve, 48, .018, 5, false);
+    const geometry = new THREE.TubeGeometry(
+      curve,
+      56,
+      .036,
+      6,
+      false
+    );
 
     if (rope.lastGeometry) rope.lastGeometry.dispose();
-    rope.lastGeometry = nextGeometry;
-    rope.mesh.geometry = nextGeometry;
+    rope.lastGeometry = geometry;
+    rope.mesh.geometry = geometry;
   }
 
-  function launchFeedback(launch, type) {
+  function showFeedback(launch, result) {
     const feedback = launch.ui.feedback;
-    feedback.textContent = type === 'perfect' ? 'PERFECT!' :
-      type === 'good' ? 'GOOD' : 'MISS';
 
-    feedback.className = 'visible ' + type;
-    launch.feedbackUntil = launch.elapsed + .58;
+    feedback.textContent = result === 'perfect'
+      ? 'PERFECT!'
+      : result === 'good'
+        ? 'GOOD'
+        : 'MISS';
+
+    feedback.className = 'visible ' + result;
+    launch.feedbackUntil = launch.elapsed + .85;
   }
 
-  function tapLaunch(game) {
+  function pullRasi(game) {
     const launch = game._singleLaunch;
-    if (!launch?.active || launch.tapped || launch.elapsed < .52 ||
-        launch.elapsed > 1.40) return;
+    if (!launch?.active || launch.tapped) return;
+
+    if (launch.elapsed < .9 || launch.elapsed > 2.3) return;
 
     launch.tapped = true;
 
-    const t = Math.max(0, Math.min(1, (launch.elapsed - .52) / .88));
-    const distance = Math.abs(t - .5);
+    const position = THREE.MathUtils.clamp(
+      (launch.elapsed - .9) / 1.4,
+      0,
+      1
+    );
 
-    if (distance <= .075) {
+    const distance = Math.abs(position - .5);
+
+    if (distance <= .085) {
       launch.quality = 'perfect';
-      launch.startSpin = 4200;
-      launch.burst = 1.35;
-    } else if (distance <= .22) {
+      launch.spin = 4400;
+      launch.sparkCount = 4;
+    } else if (distance <= .24) {
       launch.quality = 'good';
-      launch.startSpin = 3650;
-      launch.burst = .65;
+      launch.spin = 3650;
+      launch.sparkCount = 1;
     } else {
       launch.quality = 'miss';
-      launch.startSpin = 2850;
-      launch.burst = 0;
+      launch.spin = 2850;
+      launch.sparkCount = 0;
     }
 
-    game.player.spin = launch.startSpin;
-    game.player.rpm = launch.startSpin;
-    launchFeedback(launch, launch.quality);
+    game.player.spin = launch.spin;
+    game.player.rpm = launch.spin;
 
-    if (launch.burst > 0) {
-      const bursts = launch.quality === 'perfect' ? 3 : 1;
-      for (let i = 0; i < bursts; i++) {
-        game.effects?.burst(game.player.pos, false);
+    showFeedback(launch, launch.quality);
+
+    for (let i = 0; i < launch.sparkCount; i++) {
+      game.effects?.burst(game.player.pos, false);
+    }
+  }
+
+  function updateContactShadows(game) {
+    const tops = [game.player, game.enemy];
+
+    for (const top of tops) {
+      if (top?.shadow) {
+        top.shadow.position.x = top.pos.x;
+        top.shadow.position.z = top.pos.y;
+        top.shadow.position.y = .012;
       }
     }
+  }
+
+  function disposeLaunch(game) {
+    const launch = game._singleLaunch;
+    if (!launch) return;
+
+    launch.active = false;
+    launch.fadingOut = false;
+
+    if (launch.rope) {
+      game.scene.remove(launch.rope.mesh);
+      launch.rope.lastGeometry?.dispose();
+      launch.rope.geometry?.dispose();
+      launch.rope.material?.dispose();
+      launch.rope = null;
+    }
+
+    if (game.camera && launch.origFov) {
+      game.camera.fov = launch.origFov;
+      game.camera.updateProjectionMatrix();
+    }
+
+    launch.ui.bar.classList.remove('visible');
+    launch.ui.label.classList.remove('visible');
+    launch.ui.feedback.className = '';
   }
 
   Game.prototype.beginCountdown = function () {
     activeGameRef = this;
-    if (this._singleLaunch?.active) return;
-
-    if (this._singleLaunch?.rope?.mesh) {
-      this.scene.remove(this._singleLaunch.rope.mesh);
-      this._singleLaunch.rope.lastGeometry?.dispose();
-      this._singleLaunch.rope.material?.dispose();
-    }
-
-    randomLandingPair(this);
+    disposeLaunch(this);
+    chooseLandingSpots(this);
 
     const player = this.player;
     const enemy = this.enemy;
@@ -13760,67 +13907,76 @@ bindSoundHooks() {
 
     player.vel.set(0, 0);
     enemy.vel.set(0, 0);
-    player.spin = 0;
-    player.rpm = 0;
-    player.dashActive = false;
+    player.spin = player.rpm = 0;
     enemy.dashActive = false;
+    player.dashActive = false;
 
-    const floor = this.arena?.heightAt(player.pos.length()) || 0;
-
-    player.group.position.set(start.x - .20, 2.35, start.y - 1.15);
-    player.group.rotation.set(.34, 0, -.22);
+    player.group.position.set(start.x - .18, 2.15, start.y - 1.05);
+    player.group.rotation.set(0, 0, -.30);
     enemy.group.position.set(enemy.pos.x, 0, enemy.pos.y);
+    enemy.group.rotation.set(0, 0, 0);
 
-    const ui = makeTimingUI();
+    const ui = timingUI();
+
+    ui.label.classList.remove('visible');
     ui.bar.classList.remove('visible');
     ui.feedback.className = '';
 
-    this._singleLaunch = {
+    const launch = {
       active: true,
+      fadingOut: false,
+      dustDone: false,
       elapsed: 0,
-      lastTime: performance.now(),
-      duration: 2.12,
+      duration: 3.6,
       tapped: false,
       quality: 'miss',
-      startSpin: 2850,
-      burst: 0,
+      spin: 2850,
+      sparkCount: 0,
       feedbackUntil: 0,
-      start: start.clone(),
-      floor,
+      origFov: this.camera?.fov || 40,
+      start,
       rope: makeRope(this),
-      ui
+      ui,
+      lastTime: performance.now()
     };
 
-    this.state = 'countdown';
+    this._singleLaunch = launch;
+
+    const waist = getWorldWaist(player);
+    initialiseCoils(launch, waist);
+
+    this.state = 'launching';
     this.countdownActive = true;
+    this.accumulator = 0;
     this.setHudVisible?.(false);
 
     const count = document.getElementById('countdown');
     if (count) {
-      count.textContent = '3';
+      count.textContent = 'READY';
       count.style.display = 'block';
       count.style.opacity = '1';
       count.classList.remove('spin');
     }
 
-    this.sfx?.countdown(false);
-
     if (!this._singleLaunchInputBound) {
       this._singleLaunchInputBound = true;
 
-      this._singleLaunchTap = event => {
+      this._singleLaunchInput = event => {
         if (event.type === 'keydown') {
           if (event.code !== 'Space') return;
           event.preventDefault();
         }
-        if (this._singleLaunch?.active) tapLaunch(this);
+
+        pullRasi(this);
       };
 
-      document.addEventListener('pointerdown', this._singleLaunchTap, {
+      document.addEventListener('pointerdown', this._singleLaunchInput, {
         passive: true
       });
-      document.addEventListener('keydown', this._singleLaunchTap);
+      document.addEventListener('keydown', this._singleLaunchInput);
     }
+
+    this.sfx?.countdown(false);
   };
 
   Game.prototype.fixed = function (dt) {
@@ -13830,105 +13986,251 @@ bindSoundHooks() {
 
   Game.prototype.loop = function (now) {
     activeGameRef = this;
+    // The original loop owns the only requestAnimationFrame chain.
     originalLoop.call(this, now);
 
     const launch = this._singleLaunch;
-    if (!launch?.active) return;
 
-    const frame = Math.min(.04, Math.max(0, (now - (launch.lastTime || now)) / 1000));
+    // Post-launch rope fade-out after gameplay begins
+    if (launch && !launch.active && launch.fadingOut && launch.rope) {
+      const fdt = launch.lastTime
+        ? Math.min(.04, Math.max(0, (now - launch.lastTime) / 1000))
+        : 0.016;
+      launch.lastTime = now;
+      updateFallenRope(launch, fdt);
+      launch.rope.fade = Math.max(0, launch.rope.fade - fdt * 1.4);
+      launch.rope.material.opacity = launch.rope.fade;
+      drawRope(launch);
+      if (launch.rope.fade <= 0) {
+        launch.fadingOut = false;
+        this.scene.remove(launch.rope.mesh);
+        launch.rope.lastGeometry?.dispose();
+        launch.rope.geometry?.dispose();
+        launch.rope.material?.dispose();
+        launch.rope = null;
+      }
+      if (launch.feedbackUntil && now / 1000 >= launch.feedbackUntilWall) {
+        launch.ui.feedback.className = '';
+        launch.feedbackUntil = 0;
+      }
+      updateContactShadows(this);
+      return;
+    }
+
+    if (!launch?.active) {
+      updateContactShadows(this);
+      return;
+    }
+
+    const dt = launch.lastTime
+      ? Math.min(.04, Math.max(0, (now - launch.lastTime) / 1000))
+      : 0;
+
     launch.lastTime = now;
-    launch.elapsed += frame;
+    launch.elapsed = Math.min(3.6, launch.elapsed + dt);
 
-    const t = Math.min(1, launch.elapsed / launch.duration);
-    const smooth = t * t * (3 - 2 * t);
-    const p = this.player;
-    const e = this.enemy;
+    const time = launch.elapsed;
+    const player = this.player;
+    const enemy = this.enemy;
+    const waist = getWorldWaist(player);
 
-    const count = document.getElementById('countdown');
-    if (count) {
-      if (launch.elapsed < 0.70) count.textContent = '3';
-      else if (launch.elapsed < 1.35) count.textContent = '2';
-      else if (launch.elapsed < 1.85) count.textContent = '1';
-      else count.textContent = 'SPIN!';
+    // Beat 1: dramatic held pose with four close stacked coils.
+    if (time < .9) {
+      const f = smooth(time / .9);
+
+      player.group.position.set(
+        launch.start.x - .18 + f * .18,
+        2.15 + Math.sin(f * Math.PI) * .10,
+        launch.start.y - 1.05 + f * 1.05
+      );
+
+      player.group.rotation.set(0, 0, -.30 * (1 - f * .5));
+      player.spin = player.rpm = 1600 + f * 500;
+
+      updateCoiledRope(launch, waist, 0);
+
+      const count = document.getElementById('countdown');
+      if (count) count.textContent = time < .35 ? 'READY' : '3';
     }
 
-    const startX = launch.start.x - .20;
-    const startZ = launch.start.y - 1.15;
-    const endX = launch.start.x;
-    const endZ = launch.start.y;
+    // Beat 2: full 1.4 second timing window.
+    else if (time < 2.3) {
+      const f = (time - .9) / 1.4;
 
-    const arc = 2.35 * (1 - smooth) + Math.sin(Math.PI * t) * .28;
-    p.group.position.set(
-      THREE.MathUtils.lerp(startX, endX, smooth),
-      arc,
-      THREE.MathUtils.lerp(startZ, endZ, smooth)
-    );
+      player.group.position.set(
+        launch.start.x,
+        2.15,
+        launch.start.y
+      );
 
-    p.group.rotation.z = .34 * (1 - smooth);
-    p.spin = launch.tapped ? launch.startSpin : 2850 + smooth * 350;
-    p.rpm = p.spin;
+      player.group.rotation.set(0, 0, -.15);
+      player.spin = player.rpm = 2100 + f * 450;
 
-    if (launch.elapsed >= .52 && launch.elapsed <= 1.40) {
+      updateCoiledRope(launch, waist, f * .12);
+
+      launch.ui.label.classList.add('visible');
       launch.ui.bar.classList.add('visible');
-      const marker = launch.ui.marker;
-      const phase = Math.max(0, Math.min(1, (launch.elapsed - .52) / .88));
-      marker.style.left = `${phase * 97}%`;
-    } else {
+      launch.ui.marker.style.left = `${f * 97}%`;
+
+      const count = document.getElementById('countdown');
+      if (count) count.textContent = f < .5 ? '2' : '1';
+    }
+
+    // Beat 3: whip release, unwrapping and curved top drop.
+    else if (time < 3.1) {
+      const f = smooth((time - 2.3) / .8);
+
+      launch.ui.label.classList.remove('visible');
       launch.ui.bar.classList.remove('visible');
+
+      if (!launch.tapped) {
+        launch.tapped = true;
+        launch.quality = 'miss';
+        launch.spin = 2850;
+        showFeedback(launch, 'miss');
+      }
+
+      if (!launch.rope.released) {
+        releaseRope(launch, waist);
+      }
+
+      const arc = 2.15 * (1 - f) + Math.sin(Math.PI * f) * .32;
+
+      player.group.position.set(
+        THREE.MathUtils.lerp(
+          launch.start.x,
+          player.pos.x,
+          f
+        ) - Math.sin(f * Math.PI) * .14,
+        arc,
+        THREE.MathUtils.lerp(
+          launch.start.y - 1.05,
+          player.pos.y,
+          f
+        )
+      );
+
+      player.group.rotation.set(
+        0,
+        f * Math.PI * 5,
+        -.15 * (1 - f)
+      );
+
+      player.spin = player.rpm =
+        launch.spin * (.85 + f * .55);
+
+      updateCoiledRope(launch, waist, f);
     }
 
-    if (launch.elapsed >= 1.40 && !launch.tapped) {
-      launch.tapped = true;
-      launch.quality = 'miss';
-      launch.startSpin = 2850;
-      p.spin = p.rpm = 2850;
-      launchFeedback(launch, 'miss');
+    // Beat 4: land, bounce, SPIN and let the slack rope settle.
+    else {
+      const f = Math.min(1, (time - 3.1) / .5);
+      const bounce = Math.sin(f * Math.PI) * .035;
+
+      player.group.position.set(
+        player.pos.x,
+        bounce,
+        player.pos.y
+      );
+
+      player.group.rotation.set(0, 0, 0);
+      player.spin = player.rpm = launch.spin;
+
+      if (!launch.dustDone) {
+        launch.dustDone = true;
+        this.effects?.burst(player.pos, false);
+      }
+
+      if (!launch.rope.released) {
+        releaseRope(launch, waist);
+      }
+
+      updateFallenRope(launch, dt);
+
+      launch.rope.fade = Math.max(
+        0,
+        launch.rope.fade - dt * 0.85
+      );
+      launch.rope.material.opacity = launch.rope.fade;
+
+      const count = document.getElementById('countdown');
+      if (count) {
+        count.textContent = 'SPIN!';
+        count.classList.add('show', 'spin');
+      }
     }
 
-    if (launch.feedbackUntil && launch.elapsed > launch.feedbackUntil) {
+    // Keep dust & PERFECT spark effects animating during launching state
+    this.effects?.update(dt);
+
+    // Smooth camera handoff through the final beat.
+    if (time >= 3.1 && this.camera) {
+      const handoff = smooth((time - 3.1) / .5);
+      const target = this.baseCamPos?.clone();
+
+      if (target) {
+        const close = target.clone();
+        close.z -= .9;
+        close.y -= .2;
+
+        this.camera.position.lerpVectors(
+          close,
+          target,
+          handoff
+        );
+
+        this.camera.fov = THREE.MathUtils.lerp(34, launch.origFov || 40, handoff);
+        this.camera.updateProjectionMatrix();
+        this.camera.lookAt(this.cameraTarget);
+      }
+    }
+
+    if (launch.feedbackUntil && time >= launch.feedbackUntil) {
       launch.ui.feedback.className = '';
+      launch.feedbackUntil = 0;
     }
 
-    updateRope(this, launch, frame);
+    drawRope(launch);
+    updateContactShadows(this);
 
-    if (launch.elapsed >= 1.88) {
-      const settle = Math.min(1, (launch.elapsed - 1.88) / .24);
-      const bounce = Math.sin(settle * Math.PI) * .045;
-      p.group.position.y = launch.floor + bounce;
-      p.group.rotation.set(0, 0, 0);
-      e.group.position.y = 0;
-      e.group.rotation.set(0, 0, 0);
-    }
+    if (time >= 3.6) {
+      player.group.position.set(player.pos.x, 0, player.pos.y);
+      player.group.rotation.set(0, 0, 0);
 
-    if (launch.elapsed >= launch.duration) {
-      p.group.position.set(p.pos.x, 0, p.pos.y);
-      e.group.position.set(e.pos.x, 0, e.pos.y);
-      p.group.rotation.set(0, 0, 0);
-      e.group.rotation.set(0, 0, 0);
-      p.spin = p.rpm = launch.startSpin;
-      e.spin = e.rpm = 3200;
-      p.vel.set(0, 0);
-      e.vel.set(0, 0);
+      enemy.group.position.set(enemy.pos.x, 0, enemy.pos.y);
+      enemy.group.rotation.set(0, 0, 0);
 
+      player.vel.set(0, 0);
+      enemy.vel.set(0, 0);
+
+      player.spin = player.rpm = launch.spin;
+      enemy.spin = enemy.rpm = Math.max(3200, enemy.spin || 0);
+
+      if (this.camera && launch.origFov) {
+        this.camera.fov = launch.origFov;
+        this.camera.updateProjectionMatrix();
+      }
+
+      // CRITICAL FIX: release launch lock so gameplay runs normally!
       launch.active = false;
-      launch.ui.bar.classList.remove('visible');
-      launch.ui.feedback.className = '';
+      launch.fadingOut = Boolean(launch.rope && launch.rope.fade > 0);
+      launch.feedbackUntilWall = (now / 1000) + .25;
+
       this.state = 'playing';
       this.countdownActive = false;
+      this.accumulator = 0;
       this.setHudVisible?.(true);
-      this.roundElapsed = this.roundElapsed || 30;
 
+      const count = document.getElementById('countdown');
       if (count) {
         count.style.display = 'none';
         count.classList.remove('show', 'spin');
       }
-      this.sfx?.countdown(true);
-    }
 
-    if (Array.isArray(this._contactShadows)) {
-      const shadows = this._contactShadows;
-      if (shadows[0]) shadows[0].position.set(p.pos.x, .018, p.pos.y);
-      if (shadows[1]) shadows[1].position.set(e.pos.x, .018, e.pos.y);
+      launch.ui.label.classList.remove('visible');
+      launch.ui.bar.classList.remove('visible');
+
+      this.sfx?.countdown(true);
     }
 
     this.renderer.render(this.scene, this.camera);
@@ -13945,12 +14247,15 @@ bindSoundHooks() {
 
   Game.prototype.showChampion = function (playerWon) {
     if (playerWon) {
-      const old = Number(localStorage.getItem('lattuBestWinStreak') || 0);
-      const current = Number(this.winStreak || 0) + 1;
+      const current = (Number(this.winStreak) || 0) + 1;
       this.winStreak = current;
-      if (current > old) {
-        try { localStorage.setItem('lattuBestWinStreak', String(current)); } catch (_) {}
-      }
+
+      try {
+        const best = Number(localStorage.getItem('lattuBestWinStreak') || 0);
+        if (current > best) {
+          localStorage.setItem('lattuBestWinStreak', String(current));
+        }
+      } catch (_) {}
     } else {
       this.winStreak = 0;
     }
@@ -13960,25 +14265,17 @@ bindSoundHooks() {
 
   Game.prototype.showMenu = function (...args) {
     activeGameRef = this;
+    disposeLaunch(this);
+
     const result = originalShowMenu.apply(this, args);
 
-    const best = Number(localStorage.getItem('lattuBestWinStreak') || 0);
-    const display = document.getElementById('bestWinStreak');
-    if (display) display.textContent = `BEST WIN STREAK · ${best}`;
+    let best = 0;
+    try {
+      best = Number(localStorage.getItem('lattuBestWinStreak') || 0);
+    } catch (_) {}
 
-    const launch = this._singleLaunch;
-    if (launch?.rope?.mesh) {
-      this.scene.remove(launch.rope.mesh);
-      launch.rope.lastGeometry?.dispose();
-      launch.rope.material?.dispose();
-    }
-
-    if (launch) launch.active = false;
-
-    const bar = document.getElementById('launchTimingBar');
-    const feedback = document.getElementById('launchTimingFeedback');
-    if (bar) bar.classList.remove('visible');
-    if (feedback) feedback.className = '';
+    const streak = document.getElementById('bestWinStreak');
+    if (streak) streak.textContent = `BEST WIN STREAK · ${best}`;
 
     return result;
   };
