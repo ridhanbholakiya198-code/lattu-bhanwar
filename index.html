@@ -1588,6 +1588,33 @@ body.local-duel-active #dash {
   }
 }
 
+
+/* PASS 79 — IPAD SAFARI LOADER CENTERING */
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  -webkit-text-size-adjust: 100%;
+}
+#loadingOverlay {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 20px !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+#loadingOverlay .loading-title {
+  max-width: 92vw !important;
+  word-break: break-word !important;
+}
+
 </style>
 </head>
 <body>
@@ -2062,6 +2089,27 @@ body.local-duel-active #dash {
   </div>
 </div>
 </div>
+<script>
+(function() {
+  function showBootNote(msg) {
+    var cap = document.querySelector('#loadingOverlay .loading-caption');
+    if (cap && msg) cap.textContent = String(msg).slice(0, 120);
+  }
+  window.addEventListener('error', function(e) {
+    showBootNote('LOAD ERROR: ' + (e.message || 'script error'));
+  });
+  window.addEventListener('unhandledrejection', function(e) {
+    var r = e.reason;
+    showBootNote('LOAD ERROR: ' + (r && r.message ? r.message : String(r || 'promise rejected')));
+  });
+  setTimeout(function() {
+    var el = document.getElementById('loadingOverlay');
+    if (el && !el.classList.contains('is-hidden') && document.querySelector('canvas')) {
+      window.hideLattuLoader && window.hideLattuLoader();
+    }
+  }, 6000);
+})();
+</script>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"}}
 </script>
@@ -5761,17 +5809,21 @@ function installPass71ProperRasiAndBossChallenge(game) {
       const dz = playerPos.z - enemyPos.z;
       const distance = Math.hypot(dx, dz);
 
+      const brawl = !!game.brawlSystem?.isBrawl?.();
+      const brawlElapsed = 30 - Number(game.roundElapsed ?? 30);
+      if (brawl && brawlElapsed < 2.2) return result;
+
       if (distance > 0.001) {
         const nx = dx / distance;
         const nz = dz / distance;
-        const accel = game.brawlSystem?.isBrawl?.() ? 13.5 : 10.5;
+        const accel = brawl ? 6.2 : 10.5;
         const step = Math.min(Math.max(dt || 0, 0), 0.05);
 
         enemy.vel.x += nx * accel * step;
         enemy.vel.y += nz * accel * step;
 
         const speed = Math.hypot(enemy.vel.x, enemy.vel.y);
-        const maxSpeed = game.brawlSystem?.isBrawl?.() ? 8.2 : 7.2;
+        const maxSpeed = brawl ? 5.8 : 7.2;
 
         if (speed > maxSpeed) {
           enemy.vel.multiplyScalar(maxSpeed / speed);
@@ -5783,11 +5835,9 @@ function installPass71ProperRasiAndBossChallenge(game) {
         Number(game.bossTier || game.difficultyTier || 0)
       );
 
-      const brawl = !!game.brawlSystem?.isBrawl?.();
-      const chargeInterval = Math.max(
-        1.45,
-        2.6 - (brawl ? 0.45 : 0) - tier * 0.12
-      );
+      const chargeInterval = brawl
+        ? 3.4
+        : Math.max(1.45, 2.6 - tier * 0.12);
 
       if (game.localDuel) return;
       bossChargeTimer += Math.max(0, Math.min(dt || 0, 0.05));
@@ -5798,8 +5848,9 @@ function installPass71ProperRasiAndBossChallenge(game) {
         const nx = dx / distance;
         const nz = dz / distance;
 
-        enemy.vel.x += nx * 5.8;
-        enemy.vel.y += nz * 5.8;
+        const _chargePow = brawl ? 3.2 : 5.8;
+        enemy.vel.x += nx * _chargePow;
+        enemy.vel.y += nz * _chargePow;
 
         const mesh = enemy.spinMesh;
 
