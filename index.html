@@ -3881,7 +3881,7 @@ class SoundFX {
 
   setMusicEnabled(v) {
     this.musicEnabled = !!v;
-    this._param(this.ambienceGain?.gain, this.musicEnabled ? 0.055 : 0.0001, 0.18);
+    this._param(this.ambienceGain?.gain, 0, 0.05);
   }
 
   setSfxEnabled(v) {
@@ -3901,32 +3901,25 @@ class SoundFX {
     this.stage = Number(stage) || 0;
   }
 
-  updateSpinAndMusic(avgRpmRatio, isLowHpClutch, isActivePlay) {
+  updateSpinAndMusic() {
     if (!this.ctx) return;
-    try {
-      const ratio = Math.max(0, Math.min(1.5, Number(avgRpmRatio) || 0));
-      this.rpm += (ratio - this.rpm) * 0.055;
-      const active = isActivePlay && this.sfxEnabled;
-      const level = active ? Math.min(0.12, 0.008 + this.rpm * 0.065) : 0.0001;
-      this._param(this.spinGain.gain, level, 0.12);
-      this._param(this.spinOscA.frequency, 75 + this.rpm * 75, 0.12);
-      this._param(this.spinOscB.frequency, 110 + this.rpm * 110, 0.12);
-      this._param(this.spinAirGain.gain, active ? this.rpm * 0.025 : 0.0001, 0.16);
-      this._param(this.ambienceGain.gain, this.musicEnabled ? 0.045 : 0.0001, 0.3);
+    if (this.spinGain) {
+      this.spinGain.gain.cancelScheduledValues(this.ctx.currentTime);
+      this.spinGain.gain.setValueAtTime(0, this.ctx.currentTime);
+    }
 
-      if (isLowHpClutch && active) {
-        this._param(this.ambienceOsc.frequency, 39, 0.2);
-        this._param(this.ambienceGain.gain, 0.075, 0.2);
-      } else {
-        this._param(this.ambienceOsc.frequency, 48, 0.35);
-      }
+    if (this.ambienceGain) {
+      this.ambienceGain.gain.cancelScheduledValues(this.ctx.currentTime);
+      this.ambienceGain.gain.setValueAtTime(0, this.ctx.currentTime);
+    }
 
-      this.pulseTimer -= 1 / 60;
-      if (this.musicEnabled && isActivePlay && this.pulseTimer <= 0) {
-        this.pulseTimer = 1.15;
-        this._tone(58, 37, 0.22, 0.045, 'sine');
+    for (const osc of [this.spinOscA, this.spinOscB, this.ambienceOsc]) {
+      if (osc) {
+        try {
+          osc.frequency.cancelScheduledValues(this.ctx.currentTime);
+        } catch (_) {}
       }
-    } catch (_) {}
+    }
   }
 
   vibrate(ms = 12) {
