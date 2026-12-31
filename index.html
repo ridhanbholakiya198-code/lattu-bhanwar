@@ -1258,6 +1258,202 @@ body.state-gameover .topline {
   #launchTimingLabel { bottom: calc(max(13%, env(safe-area-inset-bottom) + 48px) + 27px); }
 }
 
+
+/* BLOCK 1 — RESPONSIVE HUD + CAM BUTTON + LOCAL 2P TOUCH LAYOUT */
+
+#pass67CamBtn {
+  position: fixed !important;
+  top: 13px !important;
+  right: 62px !important;
+  left: auto !important;
+  z-index: 61 !important;
+  min-height: 34px !important;
+  padding: 7px 10px !important;
+  white-space: nowrap !important;
+  font-size: 10px !important;
+}
+
+@media (orientation: portrait) {
+  #pass67CamBtn {
+    top: max(126px, calc(env(safe-area-inset-top) + 114px)) !important;
+    right: 12px !important;
+    left: auto !important;
+  }
+
+  .scoreRow {
+    top: max(58px, calc(env(safe-area-inset-top) + 46px)) !important;
+    left: 10px !important;
+    right: 10px !important;
+    width: auto !important;
+    transform: none !important;
+    gap: 7px !important;
+  }
+
+  .score {
+    min-width: 0 !important;
+    height: 48px !important;
+    padding: 5px 7px !important;
+    gap: 5px !important;
+  }
+
+  .orb {
+    width: 29px !important;
+    height: 29px !important;
+    flex-basis: 29px !important;
+  }
+
+  .name {
+    font-size: clamp(8px, 2.4vw, 10px) !important;
+  }
+
+  .rpm {
+    font-size: 8px !important;
+  }
+
+  .percent {
+    font-size: 13px !important;
+  }
+
+  .topline {
+    top: max(12px, env(safe-area-inset-top)) !important;
+    left: 50% !important;
+    width: min(210px, calc(100% - 112px)) !important;
+    transform: translateX(-50%) !important;
+  }
+}
+
+@media (orientation: landscape), (min-width: 700px) {
+  #pass67CamBtn {
+    top: 13px !important;
+    right: 62px !important;
+    left: auto !important;
+  }
+
+  .scoreRow {
+    top: 66px !important;
+    left: 50% !important;
+    right: auto !important;
+    width: min(700px, calc(100% - 32px)) !important;
+    transform: translateX(-50%) !important;
+  }
+}
+
+@media (min-width: 700px) {
+  .scoreRow {
+    top: 66px !important;
+  }
+
+  #joystick {
+    left: calc(50% - 350px) !important;
+    bottom: 32px !important;
+  }
+
+  #dash {
+    right: calc(50% - 350px) !important;
+    bottom: 32px !important;
+  }
+}
+
+#hint {
+  transition: opacity .25s ease, transform .25s ease !important;
+}
+
+body.state-menu #pass67CamBtn,
+body.state-gameover #pass67CamBtn {
+  display: none !important;
+}
+
+body.local-duel-active #dash {
+  left: 132px !important;
+  right: auto !important;
+}
+
+#p2Joystick,
+#p2Dash {
+  display: none;
+  position: fixed;
+  z-index: 65;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+body.local-duel-active #p2Joystick,
+body.local-duel-active #p2Dash {
+  display: block;
+}
+
+#p2Joystick {
+  right: 22px;
+  bottom: max(54px, calc(env(safe-area-inset-bottom) + 48px));
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: rgba(230,218,200,.18);
+  border: 1px solid rgba(255,245,226,.5);
+  box-shadow: inset 0 3px 10px #fff2, 0 3px 10px #28170f66;
+}
+
+#p2Stick {
+  position: absolute;
+  left: 26px;
+  top: 26px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: linear-gradient(145deg,#c8b9a7aa,#776b60aa);
+  border: 2px solid #e4d8c6aa;
+  box-shadow: 0 2px 7px #0005,inset 0 2px 4px #fff5;
+}
+
+#p2Dash {
+  right: 132px;
+  bottom: max(58px, calc(env(safe-area-inset-bottom) + 52px));
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle,#493f3b 55%,#25211f 58%);
+  border: 6px solid #8d7770;
+  box-shadow: 0 0 0 3px #292321,0 4px 12px #170e09aa,inset 0 0 0 2px #c9b5a4;
+  color: #f0dfce;
+  font: 900 13px/1 Arial,sans-serif;
+}
+
+#p2Dash:active {
+  transform: scale(.94);
+}
+
+#p2Dash.disabled {
+  opacity: .45;
+  pointer-events: none;
+}
+
+@media (min-width: 900px) and (hover: hover) {
+  body.local-duel-active #joystick,
+  body.local-duel-active #dash,
+  body.local-duel-active #p2Joystick,
+  body.local-duel-active #p2Dash {
+    display: none !important;
+  }
+}
+
+@media (max-height: 560px) and (orientation: landscape) {
+  #p2Joystick {
+    bottom: 22px;
+  }
+
+  #p2Dash {
+    bottom: 26px;
+  }
+
+  body.local-duel-active #dash {
+    bottom: 26px !important;
+  }
+}
+
 </style>
 </head>
 <body>
@@ -4794,9 +4990,9 @@ function installPass72RealUnwindRasiAndHudFix(game) {
     button.style.zIndex = '60';
 
     if (portrait) {
-      button.style.top = '12px';
-      button.style.left = '12px';
-      button.style.right = 'auto';
+      button.style.top = '126px';
+      button.style.right = '12px';
+      button.style.left = 'auto';
     } else {
       button.style.top = '14px';
       button.style.right = '66px';
@@ -5212,9 +5408,9 @@ function installPass71ProperRasiAndBossChallenge(game) {
     button.style.left = 'auto';
 
     if (window.innerHeight > window.innerWidth) {
-      button.style.top = '12px';
-      button.style.left = '12px';
-      button.style.right = 'auto';
+      button.style.top = '126px';
+      button.style.right = '12px';
+      button.style.left = 'auto';
       /* p72 */
     } else {
       button.style.top = '14px';
@@ -5466,6 +5662,7 @@ function installPass71ProperRasiAndBossChallenge(game) {
         2.6 - (brawl ? 0.45 : 0) - tier * 0.12
       );
 
+      if (game.localDuel) return;
       bossChargeTimer += Math.max(0, Math.min(dt || 0, 0.05));
 
       if (bossChargeTimer >= chargeInterval && distance > 0.001) {
@@ -5816,7 +6013,7 @@ function installPass70CleanFixAndDriftronRasi(game) {
     if (!button) return;
 
     if (window.innerHeight > window.innerWidth) {
-      button.style.top = '112px';
+      button.style.top = '126px';
       button.style.right = '12px';
       button.style.left = 'auto';
     } else {
@@ -11842,6 +12039,7 @@ class Game {
     this.pass70CleanAndDriftronRasi = installPass70CleanFixAndDriftronRasi(this);
     this.pass71RasiAndBoss = installPass71ProperRasiAndBossChallenge(this);
     this.pass72RealRasi = installPass72RealUnwindRasiAndHudFix(this);
+    this.groundedHudAndLocal2P = installGroundedHudAndLocal2PDuel(this);
     window.setLattuBootProgress?.(65);
     // removed external texture: initLattuAtlas(this.arena, this.player, this.enemy);
     // removed external texture: applyPitFloorTexture(this.arena, './pit_floor.webp');
@@ -13514,6 +13712,424 @@ bindSoundHooks() {
 }
 }
 
+
+
+// BLOCK 2 — GROUNDED ENEMY MATERIALS + SAME-DEVICE 2P LOCAL DUEL
+function installGroundedHudAndLocal2PDuel(game) {
+  if (!game || game._groundedLocal2PPatch) return;
+  game._groundedLocal2PPatch = true;
+
+  // Grounded lacquer, aged brass and gunmetal boss finishes.
+  Object.assign(BOSS_ROSTER.bijli, {
+    roughness: 0.45,
+    metalness: 0.35,
+    bands: [
+      { y: 0.00, h: 0.16, color: '#202b40' },
+      { y: 0.16, h: 0.29, color: '#b89352' },
+      { y: 0.45, h: 0.09, color: '#202b40' },
+      { y: 0.54, h: 0.28, color: '#2b3a55' },
+      { y: 0.82, h: 0.18, color: '#171f30' }
+    ]
+  });
+
+  Object.assign(BOSS_ROSTER.ustad, {
+    roughness: 0.48,
+    metalness: 0.38,
+    bands: [
+      { y: 0.000, h: 0.18, color: '#2c2c30' },
+      { y: 0.180, h: 0.035, color: '#98754c' },
+      { y: 0.215, h: 0.53, color: '#6e2f23' },
+      { y: 0.745, h: 0.045, color: '#43221d' },
+      { y: 0.790, h: 0.035, color: '#98754c' },
+      { y: 0.825, h: 0.175, color: '#2c2c30' }
+    ]
+  });
+
+  delete _bossTextureCache.bijli;
+  delete _bossTextureCache.ustad;
+
+  const originalApplyBossStyle = applyBossStyle;
+  applyBossStyle = function(top, bossId) {
+    const result = originalApplyBossStyle(top, bossId);
+
+    if (result && (bossId === 'bijli' || bossId === 'ustad')) {
+      const materials = Array.isArray(top.body.material)
+        ? top.body.material
+        : [top.body.material];
+
+      for (const material of materials) {
+        if (!material) continue;
+        if (material.emissive?.setHex) material.emissive.setHex(0x000000);
+        if ('emissiveIntensity' in material) material.emissiveIntensity = 0.04;
+        material.roughness = BOSS_ROSTER[bossId].roughness;
+        material.metalness = BOSS_ROSTER[bossId].metalness;
+        material.needsUpdate = true;
+      }
+    }
+
+    return result;
+  };
+
+  // Keep the existing CAM button out of the Round pill.
+  const cam = document.getElementById('pass67CamBtn');
+  if (cam) {
+    cam.style.top = window.innerHeight > window.innerWidth ? '126px' : '13px';
+    cam.style.right = window.innerHeight > window.innerWidth ? '12px' : '62px';
+    cam.style.left = 'auto';
+  }
+
+  // Build the second touch player's controls.
+  const p2Joystick = document.createElement('div');
+  p2Joystick.id = 'p2Joystick';
+  p2Joystick.innerHTML = '<div id="p2Stick"></div>';
+  document.body.appendChild(p2Joystick);
+
+  const p2Dash = document.createElement('button');
+  p2Dash.id = 'p2Dash';
+  p2Dash.type = 'button';
+  p2Dash.textContent = 'P2 DASH';
+  document.body.appendChild(p2Dash);
+
+  // Add the 2P option to the existing SELECT MATCH overlay.
+  const overlay = document.getElementById('modeSelectOverlay');
+  if (overlay && !overlay.querySelector('#startLocal2P')) {
+    const heading = document.createElement('h3');
+    heading.textContent = 'SAME DEVICE MULTIPLAYER';
+
+    const button = document.createElement('button');
+    button.id = 'startLocal2P';
+    button.type = 'button';
+    button.textContent = '2P LOCAL DUEL — SAME DEVICE';
+
+    const panel = overlay.querySelector('.mode-panel');
+
+    if (panel) {
+      const gauntletButton = overlay.querySelector('#startGauntlet');
+      if (gauntletButton) {
+        panel.insertBefore(heading, gauntletButton);
+        panel.insertBefore(button, gauntletButton);
+      } else {
+        panel.append(heading, button);
+      }
+    }
+
+    button.addEventListener('click', () => {
+      game.gameMode = 'local2p';
+      game.localDuel = true;
+      game.gauntletIndex = 0;
+      game.currentBossId = null;
+      game.ai?.setDifficulty?.('classic');
+
+      game.enemy.bossName = 'PLAYER 2';
+      game.enemy.bossId = null;
+
+      overlay.style.display = 'none';
+      game.startMatch();
+    });
+  }
+
+  game.localDuel = false;
+
+  const p2Keys = { up: false, down: false, left: false, right: false };
+  const p1Keys = { up: false, down: false, left: false, right: false };
+  const p2Input = { x: 0, y: 0 };
+  let p2Pointer = null;
+
+  const resetLocalInputs = () => {
+    for (const key of Object.keys(p1Keys)) p1Keys[key] = false;
+    for (const key of Object.keys(p2Keys)) p2Keys[key] = false;
+    p2Input.x = 0;
+    p2Input.y = 0;
+    p2Pointer = null;
+    game.input.x = 0;
+    game.input.y = 0;
+    game.input.active = false;
+    game.keys.up = game.keys.down = false;
+    game.keys.left = game.keys.right = false;
+  };
+
+  const originalStartMatch = game.startMatch;
+  game.startMatch = function(...args) {
+    resetLocalInputs();
+    document.body.classList.toggle('local-duel-active', !!this.localDuel);
+
+    if (this.localDuel) {
+      const leftName = document.querySelector('.score.left .name') || document.querySelectorAll('.score .name')[0];
+      const rightName = document.getElementById('enemyName');
+      if (leftName) leftName.textContent = 'PLAYER 1';
+      if (rightName) rightName.textContent = 'PLAYER 2';
+    }
+
+    return originalStartMatch.apply(this, args);
+  };
+
+  const originalShowMenu = game.showMenu;
+  game.showMenu = function(...args) {
+    resetLocalInputs();
+    this.localDuel = false;
+    document.body.classList.remove('local-duel-active');
+    return originalShowMenu.apply(this, args);
+  };
+
+  // P1 = WASD + Space. P2 = Arrow keys + Enter.
+  window.addEventListener('keydown', event => {
+    if (!game.localDuel) return;
+
+    switch (event.code) {
+      case 'KeyW': p1Keys.up = true; break;
+      case 'KeyS': p1Keys.down = true; break;
+      case 'KeyA': p1Keys.left = true; break;
+      case 'KeyD': p1Keys.right = true; break;
+
+      case 'ArrowUp':
+        p2Keys.up = true;
+        event.preventDefault();
+        break;
+      case 'ArrowDown':
+        p2Keys.down = true;
+        event.preventDefault();
+        break;
+      case 'ArrowLeft':
+        p2Keys.left = true;
+        event.preventDefault();
+        break;
+      case 'ArrowRight':
+        p2Keys.right = true;
+        event.preventDefault();
+        break;
+
+      case 'Enter':
+        event.preventDefault();
+        if (!event.repeat && game.state === 'playing') triggerP2Dash();
+        break;
+    }
+  }, { passive: false });
+
+  window.addEventListener('keyup', event => {
+    if (!game.localDuel) return;
+
+    switch (event.code) {
+      case 'KeyW': p1Keys.up = false; break;
+      case 'KeyS': p1Keys.down = false; break;
+      case 'KeyA': p1Keys.left = false; break;
+      case 'KeyD': p1Keys.right = false; break;
+      case 'ArrowUp': p2Keys.up = false; break;
+      case 'ArrowDown': p2Keys.down = false; break;
+      case 'ArrowLeft': p2Keys.left = false; break;
+      case 'ArrowRight': p2Keys.right = false; break;
+    }
+  });
+
+  function triggerP2Dash() {
+    if (!game.localDuel || game.state !== 'playing') return false;
+
+    const p = game.player;
+    const e = game.enemy;
+    if (!p || !e || !game.physics) return false;
+
+    if (!game._localP2DashAim) {
+      game._localP2DashAim = new THREE.Vector2();
+    }
+
+    const aim = game._localP2DashAim;
+    aim.set(p2Input.x, p2Input.y);
+
+    if (aim.lengthSq() < 0.01) {
+      aim.set(p.pos.x - e.pos.x, p.pos.y - e.pos.y);
+    }
+
+    if (aim.lengthSq() < 0.0001) aim.set(-1, 0);
+    aim.normalize();
+
+    const fired = game.physics.triggerDash(e, aim);
+    p2Dash.classList.toggle(
+      'disabled',
+      !e.dashCharges || e.hp <= 18 || e.dash > 0
+    );
+
+    game.updateHud?.();
+    return fired;
+  }
+
+  // P2 touch joystick.
+  const p2Stick = document.getElementById('p2Stick');
+
+  function updateP2Joystick(event) {
+    const rect = p2Joystick.getBoundingClientRect();
+    const dx = event.clientX - (rect.left + rect.width * 0.5);
+    const dy = event.clientY - (rect.top + rect.height * 0.5);
+    const radius = Math.max(1, Math.min(rect.width, rect.height) * 0.34);
+    const length = Math.hypot(dx, dy);
+    const scale = length > radius ? radius / length : 1;
+
+    p2Input.x = dx * scale / radius;
+    p2Input.y = dy * scale / radius;
+
+    if (p2Stick) {
+      p2Stick.style.transform =
+        `translate(${dx * scale}px, ${dy * scale}px)`;
+    }
+  }
+
+  p2Joystick.addEventListener('pointerdown', event => {
+    if (!game.localDuel || game.state !== 'playing') return;
+    p2Pointer = event.pointerId;
+    p2Joystick.setPointerCapture(event.pointerId);
+    updateP2Joystick(event);
+  });
+
+  p2Joystick.addEventListener('pointermove', event => {
+    if (event.pointerId === p2Pointer) updateP2Joystick(event);
+  });
+
+  const releaseP2Joystick = event => {
+    if (event.pointerId !== p2Pointer) return;
+    p2Pointer = null;
+    p2Input.x = 0;
+    p2Input.y = 0;
+    if (p2Stick) p2Stick.style.transform = 'translate(0px,0px)';
+  };
+
+  p2Joystick.addEventListener('pointerup', releaseP2Joystick);
+  p2Joystick.addEventListener('pointercancel', releaseP2Joystick);
+  p2Joystick.addEventListener('lostpointercapture', () => {
+    p2Pointer = null;
+    p2Input.x = 0;
+    p2Input.y = 0;
+    if (p2Stick) p2Stick.style.transform = 'translate(0px,0px)';
+  });
+
+  p2Dash.addEventListener('pointerdown', event => {
+    event.preventDefault();
+    if (game.localDuel) triggerP2Dash();
+  });
+
+  // Keep the existing AI completely inactive in local 2P.
+  const originalAIUpdate = game.ai?.update?.bind(game.ai);
+  if (game.ai && originalAIUpdate) {
+    game.ai.update = function(...args) {
+      if (game.localDuel) return;
+      return originalAIUpdate(...args);
+    };
+  }
+
+  // Drive P2 directly while the original physics still handles both tops,
+  // collisions, ring-out, damage, dash physics and round transitions.
+  const originalFixed = game.fixed;
+  game.fixed = function(dt) {
+    if (this.localDuel && this.state === 'playing') {
+      this.keys.up = p1Keys.up;
+      this.keys.down = p1Keys.down;
+      this.keys.left = p1Keys.left;
+      this.keys.right = p1Keys.right;
+
+      const x = p2Input.x +
+        (p2Keys.left ? -1 : 0) +
+        (p2Keys.right ? 1 : 0);
+
+      const y = p2Input.y +
+        (p2Keys.up ? -1 : 0) +
+        (p2Keys.down ? 1 : 0);
+
+      if (!this._localP2Velocity) {
+        this._localP2Velocity = new THREE.Vector2();
+      }
+
+      this._localP2Velocity.set(x, y);
+      if (this._localP2Velocity.lengthSq() > 1) {
+        this._localP2Velocity.normalize();
+      }
+
+      this._localP2Velocity.multiplyScalar(6.4);
+
+      if (this.enemy.knockbackTimer <= 0 && !this.enemy.dashActive) {
+        this.enemy.vel.lerp(
+          this._localP2Velocity,
+          Math.min(1, Math.max(0, dt) * 14)
+        );
+      } else {
+        this.enemy.vel.lerp(
+          this._localP2Velocity,
+          Math.min(1, Math.max(0, dt) * 2)
+        );
+      }
+    }
+
+    return originalFixed.call(this, dt);
+  };
+
+  // Make the two player labels and result text unambiguous.
+  const originalUpdateHud = game.updateHud;
+  game.updateHud = function(...args) {
+    const result = originalUpdateHud.apply(this, args);
+
+    if (this.localDuel) {
+      const leftName = document.querySelector('.score.left .name') || document.querySelectorAll('.score .name')[0];
+      const rightName = document.getElementById('enemyName');
+      if (leftName) leftName.textContent = 'PLAYER 1';
+      if (rightName) rightName.textContent = 'PLAYER 2';
+
+      p2Dash.classList.toggle(
+        'disabled',
+        !this.enemy.dashCharges || this.enemy.hp <= 18 || this.enemy.dash > 0
+      );
+    }
+
+    return result;
+  };
+
+  const originalFinishRound = game.finishRound;
+  game.finishRound = function(playerWon, reason) {
+    if (this.localDuel && this.dom?.resultTitle) {
+      this.dom.resultTitle.textContent =
+        playerWon ? 'PLAYER 1 ROUND WON' : 'PLAYER 2 ROUND WON';
+
+      if (this.dom.resultSub) {
+        this.dom.resultSub.textContent =
+          `PLAYER 1 ${this.playerScore + (playerWon ? 1 : 0)} — ` +
+          `PLAYER 2 ${this.enemyScore + (playerWon ? 0 : 1)}`;
+      }
+    }
+
+    return originalFinishRound.call(this, playerWon, reason);
+  };
+
+  const originalShowChampion = game.showChampion;
+  game.showChampion = function(playerWon) {
+    const result = originalShowChampion.call(this, playerWon);
+
+    if (this.localDuel) {
+      if (this.dom?.champBadge) this.dom.champBadge.textContent = 'LOCAL DUEL COMPLETE';
+      if (this.dom?.champTitle) this.dom.champTitle.textContent =
+        playerWon ? 'PLAYER 1 WINS' : 'PLAYER 2 WINS';
+      if (this.dom?.champScore) this.dom.champScore.textContent =
+        `PLAYER 1 ${this.playerScore} – ${this.enemyScore} PLAYER 2`;
+      if (this.dom?.statSpinLeft) this.dom.statSpinLeft.textContent =
+        `${Math.round(playerWon ? this.player.hp : this.enemy.hp)}%`;
+    }
+
+    return result;
+  };
+
+  window.addEventListener('resize', () => {
+    const button = document.getElementById('pass67CamBtn');
+    if (!button) return;
+
+    button.style.top =
+      window.innerHeight > window.innerWidth ? '126px' : '13px';
+    button.style.right =
+      window.innerHeight > window.innerWidth ? '12px' : '62px';
+    button.style.left = 'auto';
+  });
+
+  return {
+    destroy() {
+      document.body.classList.remove('local-duel-active');
+      p2Joystick.remove();
+      p2Dash.remove();
+    }
+  };
+}
 
 // SINGLE LAUNCH — 3.6s FOUR-BEAT RASI THROW
 (() => {
