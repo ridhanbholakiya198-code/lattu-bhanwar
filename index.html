@@ -1103,6 +1103,117 @@ body.state-gameover .topline {
   #toggleFullscreen {
     flex: 0 0 auto;
   }
+
+#startGoal {
+  max-width: min(90vw, 390px);
+  margin: 10px auto 0;
+  color: #f3d796;
+  font-size: clamp(11px, 2.8vw, 14px);
+  line-height: 1.35;
+  text-align: center;
+  letter-spacing: .025em;
+  text-shadow: 0 2px 8px rgba(0,0,0,.75);
+}
+
+#bestWinStreak {
+  margin: 8px auto 0;
+  color: #e8d4ad;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .13em;
+  text-align: center;
+  opacity: .9;
+}
+
+#countdown {
+  top: 23% !important;
+  bottom: auto !important;
+  font-size: clamp(34px, 8vw, 58px) !important;
+  pointer-events: none;
+}
+
+#launchTimingBar {
+  position: fixed;
+  z-index: 100;
+  left: 50%;
+  bottom: max(13%, env(safe-area-inset-bottom) + 48px);
+  width: min(62vw, 260px);
+  height: 9px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(239,211,151,.8);
+  border-radius: 20px;
+  overflow: hidden;
+  background: rgba(25,17,11,.82);
+  box-shadow: 0 3px 16px rgba(0,0,0,.5);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .12s linear;
+}
+
+#launchTimingBar.visible { opacity: 1; }
+
+#launchTimingBar .launch-track {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg,
+    rgba(170,91,42,.35),
+    rgba(220,167,74,.22),
+    rgba(170,91,42,.35));
+}
+
+#launchTimingBar .launch-good {
+  position: absolute;
+  left: 35%;
+  width: 30%;
+  top: 0;
+  bottom: 0;
+  background: rgba(211,166,79,.58);
+}
+
+#launchTimingBar .launch-perfect {
+  position: absolute;
+  left: 44%;
+  width: 12%;
+  top: 0;
+  bottom: 0;
+  background: #f3d796;
+  box-shadow: 0 0 9px rgba(243,215,150,.7);
+}
+
+#launchTimingBar .launch-marker {
+  position: absolute;
+  left: 0;
+  top: -2px;
+  width: 3px;
+  height: 13px;
+  border-radius: 3px;
+  background: #fff4d6;
+  box-shadow: 0 0 7px #fff0c7;
+}
+
+#launchTimingFeedback {
+  position: fixed;
+  z-index: 101;
+  left: 50%;
+  bottom: calc(max(13%, env(safe-area-inset-bottom) + 48px) + 17px);
+  transform: translateX(-50%);
+  color: #f3d796;
+  font: 900 13px Arial, sans-serif;
+  letter-spacing: .16em;
+  text-shadow: 0 2px 8px #160d07;
+  opacity: 0;
+  pointer-events: none;
+}
+
+#launchTimingFeedback.visible {
+  opacity: 1;
+}
+
+@media (max-width: 600px) and (orientation: portrait) {
+  #launchTimingBar { width: 58vw; }
+  #countdown { top: 19% !important; }
+}
+
 </style>
 </head>
 <body>
@@ -1378,6 +1489,8 @@ body.state-gameover .topline {
     <div class="emblem-title">LATTU: BHANWAR</div>
     <div class="gold-divider">◆</div>
     <div class="emblem-subtitle">COURTYARD SPIN DUEL</div>
+    <div id="startGoal">2 round jeeto, Loha Chacha ko ring se bahar karo</div>
+    <div id="bestWinStreak">BEST WIN STREAK · 0</div>
   </div>
 
   <div id="startActions">
@@ -4794,6 +4907,7 @@ function installPass72RealUnwindRasiAndHudFix(game) {
   };
 
   const beginLaunch = () => {
+    return; // single launch owns rasi
     if (destroyed || game.state !== 'playing' || !player?.group) return;
 
     cinematicActive = true;
@@ -5198,6 +5312,7 @@ function installPass71ProperRasiAndBossChallenge(game) {
   };
 
   const beginLaunch = () => {
+    return; // single launch owns rasi
     if (destroyed || game.state !== 'playing' || !player?.group) return;
 
     cinematicActive = true;
@@ -5683,6 +5798,7 @@ function installPass70CleanFixAndDriftronRasi(game) {
     ) return;
 
     cinematicActive = true;
+    cinematicActive = false; return; // single launch owns rasi
     cinematicElapsed = 0;
     dropX = -1.0 + (Math.random() - 0.5) * 0.9;
     dropZ = (Math.random() - 0.5) * 1.1;
@@ -11678,7 +11794,7 @@ class Game {
     this.pass66Polish = installPass66VisualRealismPolish(this);
     this.pass67CameraAndCleanPit = installPass67CleanPitAndCameraModes(this);
     this.pass68ArcadeFun = installPass68ArcadeFunAndPolish(this);
-    this.pass69RasiAndJuice = installPass69RasiLaunchAndHeroJuice(this);
+    // disabled conflicting launch: this.pass69RasiAndJuice = installPass69RasiLaunchAndHeroJuice(this);
     this.pass70CleanAndDriftronRasi = installPass70CleanFixAndDriftronRasi(this);
     this.pass71RasiAndBoss = installPass71ProperRasiAndBossChallenge(this);
     this.pass72RealRasi = installPass72RealUnwindRasiAndHudFix(this);
@@ -13353,6 +13469,520 @@ bindSoundHooks() {
     });
 }
 }
+
+
+// SINGLE ROUND LAUNCH — countdown, timing tap, Verlet jute rope and landing.
+(() => {
+  const launchStyle = document.createElement('style');
+  launchStyle.textContent = `
+    #launchTimingFeedback.perfect { color:#ffe6a0; }
+    #launchTimingFeedback.good { color:#d9c18d; }
+    #launchTimingFeedback.miss { color:#b9a58a; }
+  `;
+  document.head.appendChild(launchStyle);
+
+  const originalBeginCountdown = Game.prototype.beginCountdown;
+  const originalFixed = Game.prototype.fixed;
+  const originalLoop = Game.prototype.loop;
+  const originalTopVisual = Top.prototype.updateVisual;
+  const originalShowChampion = Game.prototype.showChampion;
+  const originalShowMenu = Game.prototype.showMenu;
+
+  let activeGameRef = null;
+
+  function randomLandingPair(game) {
+    const candidates = [];
+
+    for (let i = 0; i < 80; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 1.15 + Math.random() * 1.05;
+      candidates.push(new THREE.Vector2(
+        Math.cos(angle) * radius,
+        Math.sin(angle) * radius
+      ));
+    }
+
+    let best = null;
+    let bestDistance = -Infinity;
+
+    for (let i = 0; i < candidates.length; i++) {
+      for (let j = i + 1; j < candidates.length; j++) {
+        const distance = candidates[i].distanceTo(candidates[j]);
+        if (distance > bestDistance) {
+          bestDistance = distance;
+          best = [candidates[i], candidates[j]];
+        }
+      }
+    }
+
+    if (!best) {
+      best = [
+        new THREE.Vector2(-1.35, .15),
+        new THREE.Vector2(1.35, -.15)
+      ];
+    }
+
+    game.player.pos.copy(best[0]);
+    game.enemy.pos.copy(best[1]);
+    game.player.vel.set(0, 0);
+    game.enemy.vel.set(0, 0);
+
+    game.player.ringOut = false;
+    game.enemy.ringOut = false;
+    game.player.toppling = false;
+    game.enemy.toppling = false;
+  }
+
+  function makeTimingUI() {
+    let bar = document.getElementById('launchTimingBar');
+    let feedback = document.getElementById('launchTimingFeedback');
+
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'launchTimingBar';
+      bar.innerHTML = `
+        <div class="launch-track"></div>
+        <div class="launch-good"></div>
+        <div class="launch-perfect"></div>
+        <div class="launch-marker"></div>
+      `;
+      document.body.appendChild(bar);
+    }
+
+    if (!feedback) {
+      feedback = document.createElement('div');
+      feedback.id = 'launchTimingFeedback';
+      document.body.appendChild(feedback);
+    }
+
+    return {
+      bar,
+      marker: bar.querySelector('.launch-marker'),
+      feedback
+    };
+  }
+
+  function makeRope(game) {
+    const material = new THREE.MeshStandardMaterial({
+      color: 0xb8844c,
+      roughness: .96,
+      metalness: 0,
+      transparent: true,
+      opacity: .98
+    });
+
+    const geometry = new THREE.BufferGeometry();
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = 'singleLaunchVerletJute';
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 5;
+    game.scene.add(mesh);
+
+    const count = 24;
+    const points = [];
+    const previous = [];
+
+    for (let i = 0; i < count; i++) {
+      points.push(new THREE.Vector3());
+      previous.push(new THREE.Vector3());
+    }
+
+    return {
+      mesh,
+      material,
+      points,
+      previous,
+      count,
+      active: true,
+      fade: 1,
+      released: false,
+      turns: 3.5,
+      lastGeometry: null
+    };
+  }
+
+  function ropeAnchor(top, angle, turn) {
+    const baseY = top.group ? top.group.position.y : 0;
+    const radius = .20 + turn * .026;
+    const y = baseY + .18 + turn * .085;
+    return new THREE.Vector3(
+      top.group.position.x + Math.cos(angle) * radius,
+      y,
+      top.group.position.z + Math.sin(angle) * radius
+    );
+  }
+
+  function updateRope(game, launch, dt) {
+    const rope = launch.rope;
+    if (!rope?.active) return;
+
+    const p = game.player;
+    const elapsed = launch.elapsed;
+    const unwind = Math.max(0, Math.min(1, (elapsed - .52) / .86));
+
+    if (elapsed < 1.38) {
+      rope.released = false;
+      rope.turns = 3.5 * (1 - unwind);
+
+      for (let i = 0; i < rope.count; i++) {
+        const f = i / (rope.count - 1);
+        const turn = 3.5 * (1 - f) * (1 - unwind);
+        const angle = f * Math.PI * 2 * Math.max(.05, rope.turns);
+        const anchor = ropeAnchor(p, angle, turn);
+        rope.points[i].copy(anchor);
+        rope.previous[i].copy(anchor);
+      }
+    } else {
+      if (!rope.released) {
+        rope.released = true;
+
+        for (let i = 0; i < rope.count; i++) {
+          const f = i / (rope.count - 1);
+          const angle = f * Math.PI * 7;
+          const anchor = ropeAnchor(p, angle, 0);
+          rope.points[i].copy(anchor);
+          rope.previous[i].copy(anchor);
+        }
+      }
+
+      const gravity = 8.5;
+      const damping = .986;
+
+      for (let i = 0; i < rope.count; i++) {
+        const point = rope.points[i];
+        const velocity = point.clone().sub(rope.previous[i]).multiplyScalar(damping);
+
+        rope.previous[i].copy(point);
+        point.add(velocity);
+        point.y -= gravity * dt * dt;
+
+        if (point.y < .025) point.y = .025;
+
+        if (i === 0) {
+          const a = ropeAnchor(p, 0, 0);
+          point.copy(a);
+          rope.previous[i].copy(a);
+        }
+      }
+
+      const restLength = .11;
+      for (let pass = 0; pass < 4; pass++) {
+        for (let i = 0; i < rope.count - 1; i++) {
+          const a = rope.points[i];
+          const b = rope.points[i + 1];
+          const delta = b.clone().sub(a);
+          const distance = delta.length() || .0001;
+          const correction = delta.multiplyScalar((distance - restLength) / distance * .5);
+
+          if (i > 0) a.add(correction);
+          b.sub(correction);
+
+          a.y = Math.max(.025, a.y);
+          b.y = Math.max(.025, b.y);
+        }
+      }
+
+      rope.fade = Math.max(0, rope.fade - dt * .42);
+      rope.material.opacity = rope.fade;
+      if (rope.fade <= 0) rope.mesh.visible = false;
+    }
+
+    if (rope.mesh.visible === false) return;
+
+    const curve = new THREE.CatmullRomCurve3(rope.points);
+    const nextGeometry = new THREE.TubeGeometry(curve, 48, .018, 5, false);
+
+    if (rope.lastGeometry) rope.lastGeometry.dispose();
+    rope.lastGeometry = nextGeometry;
+    rope.mesh.geometry = nextGeometry;
+  }
+
+  function launchFeedback(launch, type) {
+    const feedback = launch.ui.feedback;
+    feedback.textContent = type === 'perfect' ? 'PERFECT!' :
+      type === 'good' ? 'GOOD' : 'MISS';
+
+    feedback.className = 'visible ' + type;
+    launch.feedbackUntil = launch.elapsed + .58;
+  }
+
+  function tapLaunch(game) {
+    const launch = game._singleLaunch;
+    if (!launch?.active || launch.tapped || launch.elapsed < .52 ||
+        launch.elapsed > 1.40) return;
+
+    launch.tapped = true;
+
+    const t = Math.max(0, Math.min(1, (launch.elapsed - .52) / .88));
+    const distance = Math.abs(t - .5);
+
+    if (distance <= .075) {
+      launch.quality = 'perfect';
+      launch.startSpin = 4200;
+      launch.burst = 1.35;
+    } else if (distance <= .22) {
+      launch.quality = 'good';
+      launch.startSpin = 3650;
+      launch.burst = .65;
+    } else {
+      launch.quality = 'miss';
+      launch.startSpin = 2850;
+      launch.burst = 0;
+    }
+
+    game.player.spin = launch.startSpin;
+    game.player.rpm = launch.startSpin;
+    launchFeedback(launch, launch.quality);
+
+    if (launch.burst > 0) {
+      const bursts = launch.quality === 'perfect' ? 3 : 1;
+      for (let i = 0; i < bursts; i++) {
+        game.effects?.burst(game.player.pos, false);
+      }
+    }
+  }
+
+  Game.prototype.beginCountdown = function () {
+    activeGameRef = this;
+    if (this._singleLaunch?.active) return;
+
+    if (this._singleLaunch?.rope?.mesh) {
+      this.scene.remove(this._singleLaunch.rope.mesh);
+      this._singleLaunch.rope.lastGeometry?.dispose();
+      this._singleLaunch.rope.material?.dispose();
+    }
+
+    randomLandingPair(this);
+
+    const player = this.player;
+    const enemy = this.enemy;
+    const start = player.pos.clone();
+
+    player.vel.set(0, 0);
+    enemy.vel.set(0, 0);
+    player.spin = 0;
+    player.rpm = 0;
+    player.dashActive = false;
+    enemy.dashActive = false;
+
+    const floor = this.arena?.heightAt(player.pos.length()) || 0;
+
+    player.group.position.set(start.x - .20, 2.35, start.y - 1.15);
+    player.group.rotation.set(.34, 0, -.22);
+    enemy.group.position.set(enemy.pos.x, 0, enemy.pos.y);
+
+    const ui = makeTimingUI();
+    ui.bar.classList.remove('visible');
+    ui.feedback.className = '';
+
+    this._singleLaunch = {
+      active: true,
+      elapsed: 0,
+      lastTime: performance.now(),
+      duration: 2.12,
+      tapped: false,
+      quality: 'miss',
+      startSpin: 2850,
+      burst: 0,
+      feedbackUntil: 0,
+      start: start.clone(),
+      floor,
+      rope: makeRope(this),
+      ui
+    };
+
+    this.state = 'countdown';
+    this.countdownActive = true;
+    this.setHudVisible?.(false);
+
+    const count = document.getElementById('countdown');
+    if (count) {
+      count.textContent = '3';
+      count.style.display = 'block';
+      count.style.opacity = '1';
+      count.classList.remove('spin');
+    }
+
+    this.sfx?.countdown(false);
+
+    if (!this._singleLaunchInputBound) {
+      this._singleLaunchInputBound = true;
+
+      this._singleLaunchTap = event => {
+        if (event.type === 'keydown') {
+          if (event.code !== 'Space') return;
+          event.preventDefault();
+        }
+        if (this._singleLaunch?.active) tapLaunch(this);
+      };
+
+      document.addEventListener('pointerdown', this._singleLaunchTap, {
+        passive: true
+      });
+      document.addEventListener('keydown', this._singleLaunchTap);
+    }
+  };
+
+  Game.prototype.fixed = function (dt) {
+    if (this._singleLaunch?.active) return;
+    return originalFixed.call(this, dt);
+  };
+
+  Game.prototype.loop = function (now) {
+    activeGameRef = this;
+    originalLoop.call(this, now);
+
+    const launch = this._singleLaunch;
+    if (!launch?.active) return;
+
+    const frame = Math.min(.04, Math.max(0, (now - (launch.lastTime || now)) / 1000));
+    launch.lastTime = now;
+    launch.elapsed += frame;
+
+    const t = Math.min(1, launch.elapsed / launch.duration);
+    const smooth = t * t * (3 - 2 * t);
+    const p = this.player;
+    const e = this.enemy;
+
+    const count = document.getElementById('countdown');
+    if (count) {
+      if (launch.elapsed < 0.70) count.textContent = '3';
+      else if (launch.elapsed < 1.35) count.textContent = '2';
+      else if (launch.elapsed < 1.85) count.textContent = '1';
+      else count.textContent = 'SPIN!';
+    }
+
+    const startX = launch.start.x - .20;
+    const startZ = launch.start.y - 1.15;
+    const endX = launch.start.x;
+    const endZ = launch.start.y;
+
+    const arc = 2.35 * (1 - smooth) + Math.sin(Math.PI * t) * .28;
+    p.group.position.set(
+      THREE.MathUtils.lerp(startX, endX, smooth),
+      arc,
+      THREE.MathUtils.lerp(startZ, endZ, smooth)
+    );
+
+    p.group.rotation.z = .34 * (1 - smooth);
+    p.spin = launch.tapped ? launch.startSpin : 2850 + smooth * 350;
+    p.rpm = p.spin;
+
+    if (launch.elapsed >= .52 && launch.elapsed <= 1.40) {
+      launch.ui.bar.classList.add('visible');
+      const marker = launch.ui.marker;
+      const phase = Math.max(0, Math.min(1, (launch.elapsed - .52) / .88));
+      marker.style.left = `${phase * 97}%`;
+    } else {
+      launch.ui.bar.classList.remove('visible');
+    }
+
+    if (launch.elapsed >= 1.40 && !launch.tapped) {
+      launch.tapped = true;
+      launch.quality = 'miss';
+      launch.startSpin = 2850;
+      p.spin = p.rpm = 2850;
+      launchFeedback(launch, 'miss');
+    }
+
+    if (launch.feedbackUntil && launch.elapsed > launch.feedbackUntil) {
+      launch.ui.feedback.className = '';
+    }
+
+    updateRope(this, launch, frame);
+
+    if (launch.elapsed >= 1.88) {
+      const settle = Math.min(1, (launch.elapsed - 1.88) / .24);
+      const bounce = Math.sin(settle * Math.PI) * .045;
+      p.group.position.y = launch.floor + bounce;
+      p.group.rotation.set(0, 0, 0);
+      e.group.position.y = 0;
+      e.group.rotation.set(0, 0, 0);
+    }
+
+    if (launch.elapsed >= launch.duration) {
+      p.group.position.set(p.pos.x, 0, p.pos.y);
+      e.group.position.set(e.pos.x, 0, e.pos.y);
+      p.group.rotation.set(0, 0, 0);
+      e.group.rotation.set(0, 0, 0);
+      p.spin = p.rpm = launch.startSpin;
+      e.spin = e.rpm = 3200;
+      p.vel.set(0, 0);
+      e.vel.set(0, 0);
+
+      launch.active = false;
+      launch.ui.bar.classList.remove('visible');
+      launch.ui.feedback.className = '';
+      this.state = 'playing';
+      this.countdownActive = false;
+      this.setHudVisible?.(true);
+      this.roundElapsed = this.roundElapsed || 30;
+
+      if (count) {
+        count.style.display = 'none';
+        count.classList.remove('show', 'spin');
+      }
+      this.sfx?.countdown(true);
+    }
+
+    if (Array.isArray(this._contactShadows)) {
+      const shadows = this._contactShadows;
+      if (shadows[0]) shadows[0].position.set(p.pos.x, .018, p.pos.y);
+      if (shadows[1]) shadows[1].position.set(e.pos.x, .018, e.pos.y);
+    }
+
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  Top.prototype.updateVisual = function (dt, elapsed) {
+    originalTopVisual.call(this, dt, elapsed);
+
+    const launchActiveOnThis = activeGameRef?._singleLaunch?.active && this === activeGameRef?.player;
+    if (this.group && !this.ringOut && !launchActiveOnThis) {
+      this.group.position.y = 0;
+    }
+  };
+
+  Game.prototype.showChampion = function (playerWon) {
+    if (playerWon) {
+      const old = Number(localStorage.getItem('lattuBestWinStreak') || 0);
+      const current = Number(this.winStreak || 0) + 1;
+      this.winStreak = current;
+      if (current > old) {
+        try { localStorage.setItem('lattuBestWinStreak', String(current)); } catch (_) {}
+      }
+    } else {
+      this.winStreak = 0;
+    }
+
+    return originalShowChampion.call(this, playerWon);
+  };
+
+  Game.prototype.showMenu = function (...args) {
+    activeGameRef = this;
+    const result = originalShowMenu.apply(this, args);
+
+    const best = Number(localStorage.getItem('lattuBestWinStreak') || 0);
+    const display = document.getElementById('bestWinStreak');
+    if (display) display.textContent = `BEST WIN STREAK · ${best}`;
+
+    const launch = this._singleLaunch;
+    if (launch?.rope?.mesh) {
+      this.scene.remove(launch.rope.mesh);
+      launch.rope.lastGeometry?.dispose();
+      launch.rope.material?.dispose();
+    }
+
+    if (launch) launch.active = false;
+
+    const bar = document.getElementById('launchTimingBar');
+    const feedback = document.getElementById('launchTimingFeedback');
+    if (bar) bar.classList.remove('visible');
+    if (feedback) feedback.className = '';
+
+    return result;
+  };
+})();
 
 new Game();
 </script>
