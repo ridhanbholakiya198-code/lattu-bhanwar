@@ -4594,6 +4594,337 @@ function installResponsiveProductionUI(game) {
 }
 
 
+
+function installPass67CleanPitAndCameraModes(game) {
+  if (Array.isArray(game._contactShadows)) {
+    for (const shadow of game._contactShadows) {
+      if (!shadow) continue;
+      shadow.parent?.remove(shadow);
+      shadow.geometry?.dispose?.();
+
+      if (Array.isArray(shadow.material)) {
+        for (const mat of shadow.material) mat?.dispose?.();
+      } else {
+        shadow.material?.dispose?.();
+      }
+    }
+    game._contactShadows = [];
+  }
+
+  if (game.arena?.ground) {
+    game.arena.ground.position.y = -0.46;
+  }
+
+  const courtyard = game.scene?.getObjectByName(
+    'pass66CourtyardCyclorama'
+  );
+
+  const baseCourtyardR = 13.5;
+  const baseCourtyardY = 1.65;
+
+  const scaleCourtyard = (minDist = 11.2) => {
+    if (!courtyard) return;
+    const s = Math.max(1.05, (minDist + 3.0) / baseCourtyardR);
+    courtyard.scale.set(s, s, s);
+    courtyard.position.set(0, baseCourtyardY * s, 0);
+  };
+
+  scaleCourtyard(11.2);
+
+  let camMode = 'courtyard';
+  let yaw = 0;
+  let pitch = 0.28;
+  let radius = 11.2;
+  let orbitTime = 0;
+  let destroyed = false;
+
+  const camera = game.camera;
+  const canvas = game.renderer?.domElement;
+
+  const button = document.createElement('button');
+  button.id = 'pass67CamBtn';
+  button.type = 'button';
+  button.textContent = 'CAM: COURTYARD';
+
+  Object.assign(button.style, {
+    position: 'fixed',
+    top: '14px',
+    right: '66px',
+    zIndex: '60',
+    padding: '8px 12px',
+    minHeight: '34px',
+    border: '1px solid rgba(190,145,65,0.85)',
+    borderRadius: '9px',
+    background: 'rgba(20,15,10,0.82)',
+    color: '#e8c47c',
+    font: 'bold 11px Arial, sans-serif',
+    letterSpacing: '0.5px',
+    cursor: 'pointer',
+    touchAction: 'manipulation',
+    boxShadow: '0 2px 8px rgba(0,0,0,0.35)'
+  });
+
+  document.body.appendChild(button);
+
+  const updateButton = () => {
+    button.textContent = `CAM: ${camMode.toUpperCase()}`;
+    const pauseEl = document.querySelector('#pauseScreen');
+    const pauseOpen = !!(pauseEl && !pauseEl.hidden && getComputedStyle(pauseEl).display !== 'none');
+    button.style.display = pauseOpen ? 'none' : '';
+  };
+
+  const cycleMode = () => {
+    if (camMode === 'courtyard') {
+      camMode = 'classic';
+    } else if (camMode === 'classic') {
+      camMode = 'free';
+      yaw = 0;
+      pitch = 0.28;
+      radius = window.innerHeight > window.innerWidth ? 18.0 : 11.2;
+    } else {
+      camMode = 'courtyard';
+    }
+    updateButton();
+  };
+
+  button.addEventListener('click', cycleMode);
+
+  let originalUpdate = null;
+
+  if (
+    game.dynamicCamera &&
+    typeof game.dynamicCamera.update === 'function' &&
+    !game._p67CamWrapped
+  ) {
+    originalUpdate = game.dynamicCamera.update;
+
+    const wrappedUpdate = function (dt, ...args) {
+      if (destroyed) return originalUpdate.call(this, dt, ...args);
+
+      updateButton();
+
+      if (!camera) {
+        if (camMode === 'classic') {
+          return originalUpdate.call(this, dt, ...args);
+        }
+        return;
+      }
+
+      if (camMode === 'classic') {
+        const camDist = camera.position ? Math.hypot(camera.position.x, camera.position.z) : 14;
+        scaleCourtyard(Math.max(14, camDist));
+        return originalUpdate.call(this, dt, ...args);
+      }
+
+      const delta = Math.min(Math.max(dt || 0, 0), 0.05);
+
+      if (camMode === 'courtyard') {
+        orbitTime += delta;
+
+        const aspect = Math.max(0.42, window.innerWidth / Math.max(1, window.innerHeight));
+        const portrait = aspect < 1;
+        const targetZ = portrait
+          ? Math.max(11.2, 5.05 / (Math.tan(THREE.MathUtils.degToRad(20)) * aspect))
+          : 11.2;
+        const targetY = portrait ? targetZ * 0.34 : 3.9;
+        const orbit = Math.sin(orbitTime * 0.12) * 0.18;
+
+        scaleCourtyard(targetZ);
+
+        const targetPosition = new THREE.Vector3(
+          Math.sin(orbit) * 1.2,
+          targetY,
+          targetZ
+        );
+
+        camera.position.lerp(targetPosition, 1 - Math.exp(-delta * 2.8));
+        camera.lookAt(0, portrait ? 0.55 : 0.72, -0.8);
+        return;
+      }
+
+      scaleCourtyard(Math.max(11.2, radius));
+      const horizontal = Math.cos(pitch) * radius;
+      const targetPosition = new THREE.Vector3(
+        Math.sin(yaw) * horizontal,
+        Math.sin(pitch) * radius,
+        Math.cos(yaw) * horizontal
+      );
+
+      camera.position.lerp(targetPosition, 1 - Math.exp(-delta * 8));
+      camera.lookAt(0, 0.35, 0);
+    };
+
+    wrappedUpdate._p67Wrapped = true;
+    game.dynamicCamera.update = wrappedUpdate;
+    game._p67CamWrapped = true;
+  }
+
+  const activePointers = new Map();
+  let dragging = false;
+  let lastX = 0;
+  let lastY = 0;
+  let lastPinchDistance = 0;
+
+  const isBlockedTarget = (target) => {
+    if (!(target instanceof Element)) return true;
+
+    return !!target.closest(
+      '#joystick, #dash, button, input, select, textarea, ' +
+      '[role="button"], #pass67CamBtn'
+    );
+  };
+
+  const getPinchDistance = () => {
+    const points = Array.from(activePointers.values());
+    if (points.length < 2) return 0;
+
+    const dx = points[0].x - points[1].x;
+    const dy = points[0].y - points[1].y;
+    return Math.hypot(dx, dy);
+  };
+
+  const onPointerDown = (event) => {
+    if (camMode !== 'free' || isBlockedTarget(event.target)) return;
+
+    activePointers.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY
+    });
+
+    if (activePointers.size === 1) {
+      dragging = true;
+      lastX = event.clientX;
+      lastY = event.clientY;
+    } else if (activePointers.size === 2) {
+      dragging = false;
+      lastPinchDistance = getPinchDistance();
+    }
+
+    try {
+      canvas?.setPointerCapture(event.pointerId);
+    } catch (_) {}
+  };
+
+  const onPointerMove = (event) => {
+    if (camMode !== 'free' || !activePointers.has(event.pointerId)) {
+      return;
+    }
+
+    const point = activePointers.get(event.pointerId);
+    point.x = event.clientX;
+    point.y = event.clientY;
+
+    if (activePointers.size >= 2) {
+      const distance = getPinchDistance();
+
+      if (lastPinchDistance > 0 && distance > 0) {
+        radius = THREE.MathUtils.clamp(
+          radius - (distance - lastPinchDistance) * 0.035,
+          6.5,
+          26
+        );
+      }
+
+      lastPinchDistance = distance;
+      return;
+    }
+
+    if (!dragging) return;
+
+    const dx = event.clientX - lastX;
+    const dy = event.clientY - lastY;
+
+    yaw -= dx * 0.006;
+    pitch = THREE.MathUtils.clamp(
+      pitch - dy * 0.005,
+      0.12,
+      1.32
+    );
+
+    lastX = event.clientX;
+    lastY = event.clientY;
+  };
+
+  const onPointerUp = (event) => {
+    activePointers.delete(event.pointerId);
+
+    if (activePointers.size === 1) {
+      const remaining = Array.from(activePointers.values())[0];
+      lastX = remaining.x;
+      lastY = remaining.y;
+      dragging = true;
+    } else {
+      dragging = false;
+      lastPinchDistance = 0;
+    }
+  };
+
+  const onWheel = (event) => {
+    if (camMode !== 'free' || isBlockedTarget(event.target)) return;
+
+    event.preventDefault();
+    radius = THREE.MathUtils.clamp(
+      radius + event.deltaY * 0.012,
+      6.5,
+      26
+    );
+  };
+
+  if (canvas) {
+    canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerup', onPointerUp);
+    canvas.addEventListener('pointercancel', onPointerUp);
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+  }
+
+  let originalResize = null;
+
+  if (
+    typeof game.resize === 'function' &&
+    !game._p67ResizeWrapped
+  ) {
+    originalResize = game.resize;
+
+    const wrappedResize = function (...args) {
+      const result = originalResize.apply(this, args);
+      const aspect = Math.max(0.42, window.innerWidth / Math.max(1, window.innerHeight));
+      const minZ = aspect < 1
+        ? Math.max(11.2, 5.05 / (Math.tan(THREE.MathUtils.degToRad(20)) * aspect))
+        : 11.2;
+      scaleCourtyard(Math.max(minZ, radius));
+      return result;
+    };
+
+    wrappedResize._p67Wrapped = true;
+    game.resize = wrappedResize;
+    game._p67ResizeWrapped = true;
+  }
+
+  updateButton();
+
+  return {
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+
+      button.removeEventListener('click', cycleMode);
+      button.remove();
+
+      if (canvas) {
+        canvas.removeEventListener('pointerdown', onPointerDown);
+        canvas.removeEventListener('pointermove', onPointerMove);
+        canvas.removeEventListener('pointerup', onPointerUp);
+        canvas.removeEventListener('pointercancel', onPointerUp);
+        canvas.removeEventListener('wheel', onWheel);
+      }
+
+      activePointers.clear();
+      dragging = false;
+    }
+  };
+}
+
 function installPass66VisualRealismPolish(game) {
   const clearOldClayArtifacts = (mesh) => {
     if (!mesh?.material) return;
@@ -8673,6 +9004,7 @@ class Game {
     this.pass64BrawlStats = installPass64BrawlEndStatsFix(this);
     this.pass65Textures = installPass65PhotorealTexturesAndAdaptiveFPS(this);
     this.pass66Polish = installPass66VisualRealismPolish(this);
+    this.pass67CameraAndCleanPit = installPass67CleanPitAndCameraModes(this);
     window.setLattuBootProgress?.(65);
     // removed external texture: initLattuAtlas(this.arena, this.player, this.enemy);
     // removed external texture: applyPitFloorTexture(this.arena, './pit_floor.webp');
